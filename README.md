@@ -81,6 +81,14 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/chat -ContentType "
 
 `/v1/chat` retrieves PDF passages, then asks Gemini to answer only from those pages and to cite the file and page. `CHAT_MODEL` defaults to `gemini-3.5-flash-lite`.
 
+`business-db` loads the 21 public catalog devices into Postgres. On-hand counts start at zero. A movement is a training receipt or issue, not a real stock figure.
+
+```powershell
+docker compose up -d --build business-db
+Invoke-RestMethod http://127.0.0.1:8082/v1/devices/ELB-ELYNX-PNR1000 | ConvertTo-Json -Depth 6
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8082/v1/movements -ContentType "application/json" -Body (@{ sku = "ELB-ELYNX-PNR1000"; direction = "received"; quantity = 1; person = "training desk"; note = "dummy receipt" } | ConvertTo-Json) | ConvertTo-Json
+```
+
 Stop:
 
 ```powershell

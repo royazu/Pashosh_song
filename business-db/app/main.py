@@ -1,8 +1,126 @@
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
 
-app = FastAPI(title="business-db", version="0.0.0")
+from fastapi import FastAPI, HTTPException, Query
+from sqlalchemy.orm import sessionmaker
+
+from app.database import init_db, on_hand, record_movement
+from app.models import Device, Movement
+from app.schemas import DeviceOut, MovementIn, MovementOut
+
+SessionLocal: sessionmaker | None = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global SessionLocal
+    engine = init_db()
+    SessionLocal = sessionmaker(bind=engine)
+    yield
+
+
+app = FastAPI(title="business-db", version="0.1.0", lifespan=lifespan)
+
+
+def session():
+    if SessionLocal is None:
+        raise HTTPException(status_code=503, detail="Database is not ready.")
+    return SessionLocal()
+
+
+def device_out(db, device: Device) -> DeviceOut:
+    return DeviceOut(
+        sku=device.sku,
+        name=device.name,
+        manufacturer=device.manufacturer,
+        family=device.family,
+        form_factor=device.form_factor,
+        band=device.band,
+        role=device.role,
+        idf_use=device.idf_use,
+        notes=device.notes,
+        sources=list(device.sources or []),
+        on_hand=on_hand(db, device.sku),
+    )
 
 
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "business-db"}
+
+
+@app.get("/v1/devices", response_model=list[DeviceOut])
+def list_devices(form_factor: str | None = Query(default=None)) -> list[DeviceOut]:
+    db = session()
+    try:
+        query = db.query(Device).order_by(Device.sku)
+        if form_factor:
+            query = query.filter(Device.form_factor == form_factor)
+        return [device_out(db, device) for device in query.all()]
+    finally:
+        db.close()
+
+
+@app.get("/v1/devices/{sku}", response_model=DeviceOut)
+def get_device(sku: str) -> DeviceOut:
+    db = session()
+    try:
+        device = db.get(Device, sku)
+        if device is None:
+            raise HTTPException(status_code=404, detail=f"No catalog device {sku}.")
+        return device_out(db, device)
+    finally:
+        db.close()
+
+
+@app.post("/v1/movements", response_model=MovementOut)
+def create_movement(body: MovementIn) -> MovementOut:
+    db = session()
+    try:
+        movement, remaining = record_movement(
+            db,
+            sku=body.sku,
+            direction=body.direction,
+            quantity=body.quantity,
+            person=body.person,
+            note=body.note,
+        )
+        return MovementOut(
+            id=movement.id,
+            sku=movement.sku,
+            direction=movement.direction,
+            quantity=movement.quantity,
+            person=movement.person,
+            note=movement.note,
+            on_hand=remaining,
+        )
+    except LookupError:
+        raise HTTPException(status_code=404, detail=f"No catalog device {body.sku}.")
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    finally:
+        db.close()
+
+
+@app.get("/v1/movements", response_model=list[MovementOut])
+def list_movements(sku: str | None = Query(default=None)) -> list[MovementOut]:
+    db = session()
+    try:
+        query = db.query(Movement).order_by(Movement.id)
+        if sku:
+            query = query.filter(Movement.sku == sku)
+        rows = []
+        for movement in query.all():
+            rows.append(
+                MovementOut(
+                    id=movement.id,
+                    sku=movement.sku,
+                    direction=movement.direction,
+                    quantity=movement.quantity,
+                    person=movement.person,
+                    note=movement.note,
+                    on_hand=on_hand(db, movement.sku),
+                )
+            )
+        return rows
+    finally:
+        db.close()

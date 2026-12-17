@@ -1,0 +1,342 @@
+[
+  {
+    "sku": "ELB-HF6000-PRC6020",
+    "name": "Tadiran HF-6000 (PRC-6020 manpack)",
+    "manufacturer": "Elbit Systems (Tadiran)",
+    "family": "HF-6000",
+    "form_factor": "manpack",
+    "band": "HF 1.5–30 MHz",
+    "role": "Long-range tactical HF voice and data for dismounted and deployed units",
+    "idf_use": "vendor_marketed",
+    "sources": [
+      "https://www.elbitsystems.com/sites/default/files/2025-02/hf-6000.pdf",
+      "https://en.wikipedia.org/wiki/Tadiran"
+    ],
+    "notes": "Public Elbit brochure for the HF-6000 family. Manpack configuration is PRC-6020; vehicular and high-power site sets are also listed. Brochure states Elbit/Tadiran communications equipment is used by armed forces of over fifty nations, including the IDF. This catalog records that as vendor marketing, not an IMOD press confirmation of this SKU. No public unit price."
+  },
+  {
+    "sku": "ELB-HF8000-PRC8020",
+    "name": "Tadiran HF-8000 (PRC-8020 manpack)",
+    "manufacturer": "Elbit Systems (Tadiran)",
+    "family": "HF-8000",
+    "form_factor": "manpack",
+    "band": "HF 1.5–30 MHz",
+    "role": "Next-generation HF SDR manpack, interoperable with HF-6000",
+    "idf_use": "vendor_marketed",
+    "sources": [
+      "https://www.elbitsystems.com/sites/default/files/2025-02/hf8000_2019_0.pdf",
+      "https://www.elbitsystems.com/news/eurosatory-2018-elbit-systems-present-new-networked-and-situational-awareness-capabilities"
+    ],
+    "notes": "Vendor brochure lists HF 1.5–30 MHz, manpack PRC-8020, and vehicular/high-power variants. Marketed as a multi-adaptive HF IP radio for voice and data. No IMOD press release names this SKU. No public unit price."
+  },
+  {
+    "sku": "ELB-HF8000-VRC8200",
+    "name": "Tadiran HF-8000 (VRC-8200 vehicular)",
+    "manufacturer": "Elbit Systems (Tadiran)",
+    "family": "HF-8000",
+    "form_factor": "vehicular",
+    "band": "HF 1.5–30 MHz",
+    "role": "Vehicle/APC HF set for longer-range voice and data",
+    "idf_use": "reported",
+    "sources": [
+      "https://www.elbitsystems.com/sites/default/files/2025-02/hf8000_2019_0.pdf",
+      "https://www.armyrecognition.com/archives/archives-land-defense/land-defense-2012/israel-13-january-2012-news-uk"
+    ],
+    "notes": "VRC-8200 is the vehicular configuration in the public HF-8000 brochure. A 2012 Army Recognition article quoting an IDF tactical-communications officer said VRC-8200 would be incorporated on APCs as PRC-77 replacements rolled out. Open reporting, not an IMOD product-named press release. No public unit price."
+  },
+  {
+    "sku": "ELB-ELYNX-PNR1000",
+    "name": "E-LynX PNR-1000",
+    "manufacturer": "Elbit Systems (Tadiran)",
+    "family": "E-LynX",
+    "form_factor": "handheld",
+    "band": "UHF 225–512 MHz",
+    "role": "Personal/soldier SDR for intra-team voice, data, and position reporting",
+    "idf_use": "confirmed_press",
+    "sources": [
+      "https://www.elbitsystems.com/sites/default/files/2026-06/e-lynx_family_2025_8.pdf",
+      "https://www.sibat.mod.gov.il/Exhibitions/SINGAPOREAIRSHOW/Documents/sod%20elbit.pdf",
+      "https://www.elbitsystems.com/sites/default/files/2025-03/elbit-systems-q3-23-conference-call-edited-transcript.pdf",
+      "https://mod.gov.il/en/press-releases/press-room/israel-mod-procures-advanced-communication-systems-from-elbit-systems-for-approximately-130m"
+    ],
+    "notes": "SIBAT Singapore Air Show 2016 PDF and current Elbit family brochure. Band is the published NATO UHF marketing range. Elbit’s Q3 2023 earnings transcript says thousands of E-LynX SDRs support the IDF Digital Army Program (DAP 750 / Torch-X). IMOD 2024 names an Elbit SDR family buy without this SKU. Catalog treats IDF use as confirmed at family level. No public unit price."
+  },
+  {
+    "sku": "ELB-ELYNX-HH",
+    "name": "E-LynX HH handheld SDR",
+    "manufacturer": "Elbit Systems",
+    "family": "E-LynX",
+    "form_factor": "handheld",
+    "band": "VHF/UHF 30–512 MHz",
+    "role": "Multi-band handheld SDR for dismounted combat-net and wideband networking",
+    "idf_use": "confirmed_press",
+    "sources": [
+      "https://www.elbitsystems.com/sites/default/files/2026-06/e-lynx_family_2025_8.pdf",
+      "https://www.prnewswire.com/news-releases/elbit-systems-awarded-israel-ministry-of-defense-contract-to-supply-and-maintain-radio-systems-in-an-amount-of-approximately-100-million-616800614.html",
+      "https://www.sec.gov/Archives/edgar/data/1027664/000091068017000034/f6k-03222017.htm",
+      "https://www.elbitsystems.com/sites/default/files/2025-03/elbit-systems-q3-23-conference-call-edited-transcript.pdf"
+    ],
+    "notes": "Matches the handheld third-generation SDR form factor in Elbit’s March 2017 IMOD contract (PR Newswire and SEC 6-K: handheld, vehicle, airborne SDRs). E-LynX family later named in Elbit public earnings as used by the IDF. SKU itself is not printed in the 2017 6-K. No public unit price."
+  },
+  {
+    "sku": "ELB-ELYNX-SR",
+    "name": "E-LynX SR soldier SDR",
+    "manufacturer": "Elbit Systems",
+    "family": "E-LynX",
+    "form_factor": "handheld",
+    "band": "UHF 225 MHz–3 GHz (antenna-dependent)",
+    "role": "Compact multi-band soldier SDR with optional L/S-band coverage",
+    "idf_use": "vendor_marketed",
+    "sources": [
+      "https://www.elbitsystems.com/sites/default/files/2026-06/e-lynx_family_2025_8.pdf",
+      "https://www.elbitsystems.com/networked-warfare/secured-communication/e-lynx-mobile-sdr-family"
+    ],
+    "notes": "Listed in Elbit’s 2025 E-LynX family brochure. Frequency range is the published marketing band (225 MHz to 3 GHz depending on antenna). Not named in IMOD press. Family is marketed to IMOD/IDF. No public unit price."
+  },
+  {
+    "sku": "ELB-ELYNX-MP",
+    "name": "E-LynX MP / MP-D manpack SDR",
+    "manufacturer": "Elbit Systems",
+    "family": "E-LynX",
+    "form_factor": "manpack",
+    "band": "VHF/UHF 30–512 MHz",
+    "role": "Dismounted multi-band manpack SDR for voice, data, and video networking",
+    "idf_use": "confirmed_press",
+    "sources": [
+      "https://www.elbitsystems.com/sites/default/files/2026-06/e-lynx_family_2025_8.pdf",
+      "https://www.elbitsystems.com/news/eurosatory-2018-elbit-systems-present-new-networked-and-situational-awareness-capabilities",
+      "https://www.elbitsystems.com/sites/default/files/2025-03/elbit-systems-q3-23-conference-call-edited-transcript.pdf",
+      "https://mod.gov.il/en/press-releases/press-room/israel-mod-procures-advanced-communication-systems-from-elbit-systems-for-approximately-130m"
+    ],
+    "notes": "Manpack member of the E-LynX family shown at Eurosatory 2018 and in the 2025 brochure. IDF use is confirmed at family level (Elbit earnings; IMOD 2024 SDR buy). This SKU is not named in IMOD releases. No public unit price."
+  },
+  {
+    "sku": "ELB-ELYNX-VS50H",
+    "name": "E-LynX VS-50H / MCTR-7200 vehicular SDR",
+    "manufacturer": "Elbit Systems (Tadiran)",
+    "family": "E-LynX",
+    "form_factor": "vehicular",
+    "band": "VHF/UHF 30–512 MHz (optional L-band ~0.96–1.8 GHz)",
+    "role": "Vehicle-mounted multi-band SDR (SIBAT-era name: Tadiran MCTR-7200)",
+    "idf_use": "confirmed_press",
+    "sources": [
+      "https://www.elbitsystems.com/sites/default/files/2026-06/e-lynx_family_2025_8.pdf",
+      "https://www.sibat.mod.gov.il/Exhibitions/SINGAPOREAIRSHOW/Documents/sod%20elbit.pdf",
+      "https://www.elbitsystems.com/news/elbit-systems-showcase-array-solutions-and-capabilities-expo-defensa-2017",
+      "https://www.sec.gov/Archives/edgar/data/1027664/000091068017000034/f6k-03222017.htm"
+    ],
+    "notes": "Current brochure name VS-50H; SIBAT 2016 and Expo Defensa 2017 list Tadiran MCTR-7200 as the vehicular/handheld tactical IP SDR. Matches the vehicle-mounted third-generation SDR form factor in the 2017 IMOD contract. Optional L-band is brochure marketing only. No public unit price."
+  },
+  {
+    "sku": "ELB-ELYNX-AR",
+    "name": "E-LynX AR airborne SDR",
+    "manufacturer": "Elbit Systems",
+    "family": "E-LynX",
+    "form_factor": "airborne",
+    "band": "VHF/UHF 30–512 MHz; L-band 960–1240 MHz",
+    "role": "Airborne multi-band SDR for aircraft voice, data, and video networking",
+    "idf_use": "confirmed_press",
+    "sources": [
+      "https://www.elbitsystems.com/sites/default/files/2026-06/e-lynx_family_2025_8.pdf",
+      "https://www.prnewswire.com/news-releases/elbit-systems-awarded-israel-ministry-of-defense-contract-to-supply-and-maintain-radio-systems-in-an-amount-of-approximately-100-million-616800614.html",
+      "https://www.sec.gov/Archives/edgar/data/1027664/000091068017000034/f6k-03222017.htm"
+    ],
+    "notes": "Airborne member of E-LynX. Matches the airborne third-generation SDR form factor in Elbit’s 2017 IMOD/SEC 6-K announcement. Bands are the coarse ranges printed in the family brochure. No public unit price."
+  },
+  {
+    "sku": "ELB-GRX8000",
+    "name": "Tadiran GRX-8000",
+    "manufacturer": "Elbit Systems (Tadiran)",
+    "family": "GRX-8000",
+    "form_factor": "relay",
+    "band": "NATO Band IV 4.4–5.0 GHz (optional Band III+ 1.35–2.7 GHz)",
+    "role": "Line-of-sight high-capacity radio relay between headquarters and field posts",
+    "idf_use": "vendor_marketed",
+    "sources": [
+      "https://www.elbitsystems.com/sites/default/files/2025-02/grx-8000-1_0.pdf",
+      "https://www.sibat.mod.gov.il/Exhibitions/SINGAPOREAIRSHOW/Documents/sod%20elbit.pdf",
+      "https://www.elbitsystems.com/networked-warfare/framework-network/radio-over-ip/grx-8000"
+    ],
+    "notes": "SIBAT exhibition PDF and current Elbit brochure. Dual-mode LOS relay marketed for tactical IP and legacy trunks. IDF inventory is not named in IMOD press found for this catalog. No public unit price."
+  },
+  {
+    "sku": "ELB-CNR710-PRC710",
+    "name": "Tadiran CNR-710 / PRC-710",
+    "manufacturer": "Elbit Systems (Tadiran)",
+    "family": "CNR-710",
+    "form_factor": "handheld",
+    "band": "VHF 30–88 MHz",
+    "role": "Handheld/manpack VHF combat-net radio (IDF nomenclature: PRC-710)",
+    "idf_use": "confirmed_press",
+    "sources": [
+      "https://www.elbitsystems.com/sites/default/files/2025-02/cnr-710-1_0.pdf",
+      "https://www.armyrecognition.com/archives/archives-land-defense/land-defense-2012/israel-13-january-2012-news-uk",
+      "https://www.mako.co.il/pzm-magazine/Article-ad31c9bcc19b931006.htm",
+      "https://www.mako.co.il/news-military/security/Article-77209e6a147c431017.htm"
+    ],
+    "notes": "Vendor brochure: VHF 30–88 MHz; configurations PRC-710 handheld/manpack and VRC-710 vehicular. 2012 Israeli open reporting (Army Recognition; N12/MAKO quoting IDF Ground Forces communications officers) said PRC-710 was entering infantry service as a PRC-77 replacement, with production/maintenance in Arad. No public unit price (program figures in those articles are not SKU list prices)."
+  },
+  {
+    "sku": "ELB-CNR900",
+    "name": "Tadiran CNR-900",
+    "manufacturer": "Elbit Systems (Tadiran)",
+    "family": "CNR-900",
+    "form_factor": "manpack",
+    "band": "VHF 30–88 MHz",
+    "role": "Legacy VHF/FM combat-net radio, predecessor to CNR-9000",
+    "idf_use": "reported",
+    "sources": [
+      "https://www.elbitsystems.com/sites/default/files/2025-02/cnr-710-1_0.pdf",
+      "https://www.afcea.org/signal-media/no-stones-novel-battle",
+      "https://www.flightglobal.com/archive/2000/02/cnr-9000-and-tadiran-coms-systems-on-display/"
+    ],
+    "notes": "No current standalone Elbit PDF for CNR-900; it is named as a legacy Tadiran hopper interoperable with CNR-710/CNR-9000. AFCEA Signal (2000) describes CNR-9000 as about half the size/weight of predecessor CNR-900 and says Tadiran VHF systems were in use with the Israeli army. Treat IDF use of this older model as reported, not an IMOD SKU confirmation. Band is the standard Tadiran VHF marketing range used by the successor. No public unit price."
+  },
+  {
+    "sku": "ELB-CNR9000",
+    "name": "Tadiran CNR-9000 (PRC-930 manpack)",
+    "manufacturer": "Elbit Systems (Tadiran)",
+    "family": "CNR-9000",
+    "form_factor": "manpack",
+    "band": "VHF 30–88 MHz (optional to 108 MHz)",
+    "role": "VHF/FM combat-net radio for voice and data",
+    "idf_use": "reported",
+    "sources": [
+      "https://www.elbitsystems.com/sites/default/files/2025-02/cnr-9000-1_0.pdf",
+      "https://www.afcea.org/signal-media/no-stones-novel-battle",
+      "https://www.elbitsystems.com/land/land-c4isr/communications/cnr-9000"
+    ],
+    "notes": "Current Elbit brochure: 30–88 MHz, optional 108 MHz; manpack PRC-930 / high-power PRC-930HP, vehicular VRC-950. AFCEA Signal (Sept 2000) quotes a Tadiran executive that CNR-9000 was in use with the Israeli army. That is open-source vendor-on-record reporting, not an IMOD press release. No public unit price."
+  },
+  {
+    "sku": "ELB-PNR500",
+    "name": "Tadiran PNR-500",
+    "manufacturer": "Elbit Systems (Tadiran)",
+    "family": "PNR-500",
+    "form_factor": "handheld",
+    "band": "UHF 400–450 MHz",
+    "role": "Short-range personal/intra-squad conference radio",
+    "idf_use": "vendor_marketed",
+    "sources": [
+      "https://defense-update.com/20050302_prn-500-personal-role-radio.html",
+      "https://www.armadainternational.com/wp-content/uploads/2022/10/ARM_COM_22010_11_Radio.pdf"
+    ],
+    "notes": "Older Tadiran personal network radio marketed internationally (Elbit of America / Telefunken licensed datasheets). ARMADA Compendium and Defense Update list UHF around 380–450 MHz; this catalog uses the commonly published 400–450 MHz marketing band. No IMOD or IDF press confirmation found. No public unit price."
+  },
+  {
+    "sku": "ELB-ELSAT-2000E",
+    "name": "ELSAT MSR 2000E / ELSAT 2000E",
+    "manufacturer": "Elbit Systems",
+    "family": "ELSAT / MSR-2000",
+    "form_factor": "satcom",
+    "band": "Ku / extended Ku-band SATCOM",
+    "role": "Satellite-on-the-move terminal for beyond-line-of-sight vehicle/air/maritime links",
+    "idf_use": "vendor_marketed",
+    "sources": [
+      "https://www.sibat.mod.gov.il/Exhibitions/SINGAPOREAIRSHOW/Documents/sod%20elbit.pdf",
+      "https://www.armyrecognition.com/archives/archives-land-defense/land-defense-2013/elbit-systems-satellite-antenna",
+      "https://www.elbitsystems.com/networked-warfare/secured-communication/satcom/wideband-satcom-move-solutions",
+      "https://mod.gov.il/en/press-releases/press-room/israel-mod-procures-advanced-communication-systems-from-elbit-systems-for-approximately-130m"
+    ],
+    "notes": "SIBAT 2016 lists ELSAT MSR 2000E as a tactical SOTM solution with InterSKY 4M. Open DSEI coverage describes Ku/extended-Ku low-profile antennas. IMOD Dec 2024 procured Elbit satellite communication systems without naming this SKU, so IDF use of this exact terminal is not confirmed. No public unit price."
+  },
+  {
+    "sku": "ELB-ELYNX-SAT",
+    "name": "E-LynX SAT",
+    "manufacturer": "Elbit Systems",
+    "family": "E-LynX",
+    "form_factor": "satcom",
+    "band": "Ka-band / Ku-band SATCOM",
+    "role": "Tactical on-the-move / on-the-walk SATCOM add-on for E-LynX networks",
+    "idf_use": "vendor_marketed",
+    "sources": [
+      "https://www.elbitsystems.com/sites/default/files/2025-02/elynx-sat_0.pdf",
+      "https://www.elbitsystems.com/land/land-c4isr/communications/e-lynx-sat",
+      "https://www.elbitsystems.com/sites/default/files/2026-06/e-lynx_family_2025_8.pdf",
+      "https://mod.gov.il/en/press-releases/press-room/israel-mod-procures-advanced-communication-systems-from-elbit-systems-for-approximately-130m"
+    ],
+    "notes": "Elbit brochure: Ka and Ku GEO/MEO/LEO marketing bands; soldier, vehicle, airborne, and maritime configurations. Fits the unnamed SATCOM category in IMOD’s 2024 Elbit communications buy, but the press release does not name E-LynX SAT. No public unit price."
+  },
+  {
+    "sku": "ELB-ADL",
+    "name": "Elbit Advanced Data Link (ADL)",
+    "manufacturer": "Elbit Systems",
+    "family": "ADL",
+    "form_factor": "datalink",
+    "band": "L-band 1.4–1.6 GHz (vendor optional wider microwave)",
+    "role": "Software-defined data link for manned/unmanned sensors and ground terminals",
+    "idf_use": "vendor_marketed",
+    "sources": [
+      "https://www.elbitsystems-uk.com/what-we-do/land/c4isr/communications/adl-advanced-datalink.pdf",
+      "https://www.elbitsystems-uk.com/what-we-do/land/c4isr/communications",
+      "https://mod.gov.il/en/press-releases/press-room/israel-mod-procures-advanced-communication-systems-from-elbit-systems-for-approximately-130m"
+    ],
+    "notes": "Public UK/Elbit datasheet: airborne, ground, and handheld remote video terminals. Primary published band is L-band 1400–1600 MHz. IMOD 2024 mentions data-links for autonomous platforms from Elbit without naming ADL. No public unit price."
+  },
+  {
+    "sku": "RAF-BNET-HH",
+    "name": "Rafael BNET HH",
+    "manufacturer": "Rafael Advanced Defense Systems",
+    "family": "BNET",
+    "form_factor": "handheld",
+    "band": "VHF/UHF 30–512 MHz (optional L/S-band)",
+    "role": "Handheld broadband IP SDR for dismounted soldiers",
+    "idf_use": "reported",
+    "sources": [
+      "https://www.rafael.co.il/wp-content/uploads/2024/03/BNET-Family-Brochure.pdf",
+      "https://www.rafael.co.il/wp-content/uploads/2024/03/BNETHH_DataSheet-7_22.pdf",
+      "https://www.c4isrnet.com/battlefield-tech/2020/06/02/israel-company-targets-opportunities-in-europe-and-asia-for-software-defined-radios/",
+      "https://aviationweek.com/shownews/singapore-airshow/asian-army-orders-israeli-tactical-data-link"
+    ],
+    "notes": "Rafael public family brochure and HH datasheet. Open articles (C4ISRNET 2020; Aviation Week 2022) report Rafael officials saying BNET was fielded with IDF ground forces at battalion level. Not an IMOD product-named press release, so tagged reported. No public unit price."
+  },
+  {
+    "sku": "RAF-BNET-V",
+    "name": "Rafael BNET V (vehicular)",
+    "manufacturer": "Rafael Advanced Defense Systems",
+    "family": "BNET",
+    "form_factor": "vehicular",
+    "band": "VHF/UHF 30–512 MHz (optional L/S-band)",
+    "role": "Vehicle broadband IP SDR for mounted forces",
+    "idf_use": "reported",
+    "sources": [
+      "https://www.rafael.co.il/wp-content/uploads/2024/03/BNET-Family-Brochure.pdf",
+      "https://www.c4isrnet.com/battlefield-tech/2020/06/02/israel-company-targets-opportunities-in-europe-and-asia-for-software-defined-radios/",
+      "https://www.israeldefense.co.il/en/node/41558"
+    ],
+    "notes": "Vehicular member of the BNET family in Rafael’s public brochure. Same open-source IDF reporting as other BNET variants (vendor officials in trade press). No public unit price."
+  },
+  {
+    "sku": "RAF-BNET-AR",
+    "name": "Rafael BNET AR (airborne)",
+    "manufacturer": "Rafael Advanced Defense Systems",
+    "family": "BNET",
+    "form_factor": "airborne",
+    "band": "VHF/UHF 30–512 MHz (optional L/S-band)",
+    "role": "Airborne broadband IP SDR / tactical data-link radio",
+    "idf_use": "reported",
+    "sources": [
+      "https://www.rafael.co.il/wp-content/uploads/2024/03/BNET-AR-DataSheet.pdf",
+      "https://www.rafael.co.il/wp-content/uploads/2024/03/BNET-Family-Brochure.pdf",
+      "https://i-hls.com/archives/42175",
+      "https://aviationweek.com/shownews/singapore-airshow/asian-army-orders-israeli-tactical-data-link"
+    ],
+    "notes": "Airborne datasheet is public Rafael marketing. iHLS (2014) reported IAF intended BNET as a main aircraft communications system; Aviation Week (2022) repeats IDF/IAF association including demonstration context. Treat as reported, not IMOD-confirmed SKU. No public unit price."
+  },
+  {
+    "sku": "IAI-ELK1895-MAPSAT",
+    "name": "IAI/ELTA ELK-1895 MAPSAT",
+    "manufacturer": "Israel Aerospace Industries (ELTA)",
+    "family": "ELK-1895",
+    "form_factor": "satcom",
+    "band": "Ku-band SATCOM",
+    "role": "Man-portable tactical satellite terminal for voice, data, and compressed video",
+    "idf_use": "vendor_marketed",
+    "sources": [
+      "https://www.globalsecurity.org/space/library/news/2011/space-110619-iai02.htm",
+      "https://defense-update.com/20120610_eltas-manpack-satcom-is-designed-for-special-ops.html",
+      "https://www.sibat.mod.gov.il/Exhibitions/AEROINDIA/Documents/iai_sod.pdf"
+    ],
+    "notes": "IAI/ELTA public launch material and SIBAT-family exhibition coverage of ELTA SATCOM (related ELK-1891 network on Aero India SIBAT PDF). Marketed as a single-soldier Ku-band terminal. No IMOD press naming MAPSAT for IDF inventory found here. No public unit price."
+  }
+]
