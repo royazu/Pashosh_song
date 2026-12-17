@@ -73,6 +73,14 @@ Re-run the container with:
 docker compose run --rm ingest
 ```
 
+Ask the indexed catalog a question:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/chat -ContentType "application/json" -Body (@{ message = "What band is published for the E-LynX PNR-1000?" } | ConvertTo-Json) | ConvertTo-Json -Depth 6
+```
+
+`/v1/chat` retrieves PDF passages, then asks Gemini to answer only from those pages and to cite the file and page. `CHAT_MODEL` defaults to `gemini-3.5-flash-lite`.
+
 Stop:
 
 ```powershell
