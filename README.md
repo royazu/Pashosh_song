@@ -56,7 +56,18 @@ curl.exe http://127.0.0.1:8082/health
 
 Interactive docs for the stubs: `http://127.0.0.1:8080/docs`, `http://127.0.0.1:8081/docs`, `http://127.0.0.1:8082/docs`.
 
-`ingest` runs once and exits `0` with `ingest stub: no documents indexed`. Re-run with:
+`ingest` reads every `*.pdf` under `data/` (mounted at `/data`). Put catalog PDFs there, including `idf-technician-manual.pdf`. It chunks each page and, when `GEMINI_API_KEY` is set, embeds the chunks with Gemini and upserts them into Chroma collection `comms-docs`. Without the key it still reads the PDFs, prints the chunk count, and does not write embeddings.
+
+Copy `.env.example` to `.env` and set `GEMINI_API_KEY` before you expect search to return passages. Do not commit `.env`.
+
+On the PC, from the `ingest` folder, the same job is:
+
+```powershell
+$env:DATA_DIR = "..\data"
+python -m app.ingest
+```
+
+Re-run the container with:
 
 ```powershell
 docker compose run --rm ingest
@@ -71,10 +82,11 @@ docker compose down
 ## Layout
 
 ```
-ai-business-assistant/
   docker-compose.yml
+  .env.example
   .dockerignore
   README.md
+  data/          # PDF files the RAG indexer reads
   channel/
   api/
   business-db/
