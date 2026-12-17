@@ -1,6 +1,6 @@
 """Index PDF files from DATA_DIR into Chroma.
 
-Text comes only from the PDF pages. Embeddings are Gemini `text-embedding-004`
+Text comes only from the PDF pages. Embeddings are Gemini `gemini-embedding-001`
 when GEMINI_API_KEY is set. Without that key the PDFs are still read and
 counted, and nothing is written to Chroma.
 """
@@ -15,6 +15,18 @@ from pathlib import Path
 from app.pdf_docs import chunk_pages, list_pdfs, pages_from_pdf
 
 COLLECTION = "comms-docs"
+DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001"
+RETIRED_EMBEDDING_MODELS = {"text-embedding-004", "embedding-001"}
+
+
+def embedding_model() -> str:
+    """Return the Gemini embedding model, replacing ones Google no longer serves."""
+    raw = os.environ.get("EMBEDDING_MODEL", "").strip()
+    if raw.startswith("models/"):
+        raw = raw[len("models/") :]
+    if not raw or raw in RETIRED_EMBEDDING_MODELS:
+        return DEFAULT_EMBEDDING_MODEL
+    return raw
 
 
 def data_dir() -> Path:
@@ -37,7 +49,7 @@ def embed_texts(texts: list[str], *, task_type: str) -> list[list[float]]:
     from google.genai import types
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    model = os.environ.get("EMBEDDING_MODEL", "text-embedding-004")
+    model = embedding_model()
     vectors: list[list[float]] = []
     batch_size = 32
     for start in range(0, len(texts), batch_size):
@@ -121,6 +133,11 @@ def main() -> int:
     except Exception as exc:
         print(f"Chroma is not reachable: {exc}")
         return 1
+    model = embedding_model()
+    requested = os.environ.get("EMBEDDING_MODEL", "").strip()
+    if requested and requested not in {model, f"models/{model}"}:
+        print(f"{requested} is no longer served by Gemini. Using {model}.")
+    print(f"embedding with {model}")
     vectors = embed_texts(
         [str(chunk["text"]) for chunk in chunks],
         task_type="RETRIEVAL_DOCUMENT",

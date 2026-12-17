@@ -52,7 +52,7 @@ services:
       CHROMA_PORT: "8000"
       LLM_PROVIDER: gemini
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-004}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-gemini-embedding-001}
       OLLAMA_HOST: http://ollama:11434
     ports:
       - "8080:8080"
@@ -101,7 +101,7 @@ services:
       CHROMA_PORT: "8000"
       DATA_DIR: /data
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-004}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-gemini-embedding-001}
     volumes:
       - ./data:/data:ro
     depends_on:

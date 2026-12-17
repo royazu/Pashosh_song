@@ -5,6 +5,18 @@ from __future__ import annotations
 import os
 
 COLLECTION = "comms-docs"
+DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001"
+RETIRED_EMBEDDING_MODELS = {"text-embedding-004", "embedding-001"}
+
+
+def embedding_model() -> str:
+    """Return the Gemini embedding model, replacing ones Google no longer serves."""
+    raw = os.environ.get("EMBEDDING_MODEL", "").strip()
+    if raw.startswith("models/"):
+        raw = raw[len("models/") :]
+    if not raw or raw in RETIRED_EMBEDDING_MODELS:
+        return DEFAULT_EMBEDDING_MODEL
+    return raw
 
 
 class MissingApiKey(RuntimeError):
@@ -21,7 +33,7 @@ def embed_query(text: str) -> list[float]:
     from google.genai import types
 
     client = genai.Client(api_key=key)
-    model = os.environ.get("EMBEDDING_MODEL", "text-embedding-004")
+    model = embedding_model()
     response = client.models.embed_content(
         model=model,
         contents=[text],

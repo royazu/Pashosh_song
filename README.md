@@ -56,7 +56,7 @@ curl.exe http://127.0.0.1:8082/health
 
 Interactive docs for the stubs: `http://127.0.0.1:8080/docs`, `http://127.0.0.1:8081/docs`, `http://127.0.0.1:8082/docs`.
 
-`ingest` reads every `*.pdf` under `data/` (mounted at `/data`). Put catalog PDFs there, including `idf-technician-manual.pdf`. It chunks each page and, when `GEMINI_API_KEY` is set, embeds the chunks with Gemini and upserts them into Chroma collection `comms-docs`. Without the key it still reads the PDFs, prints the chunk count, and does not write embeddings.
+`ingest` reads every `*.pdf` under `data/` (mounted at `/data`). Put catalog PDFs there, including `idf-technician-manual.pdf`. It chunks each page and, when `GEMINI_API_KEY` is set, embeds the chunks with Gemini `gemini-embedding-001` and upserts them into Chroma collection `comms-docs`. Without the key it still reads the PDFs, prints the chunk count, and does not write embeddings. `text-embedding-004` was shut down and returns 404; leave `EMBEDDING_MODEL` as `gemini-embedding-001`.
 
 Copy `.env.example` to `.env` and set `GEMINI_API_KEY` before you expect search to return passages. Do not commit `.env`.
 
