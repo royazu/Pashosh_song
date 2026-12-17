@@ -27,6 +27,7 @@ services:
       context: ./channel
     environment:
       API_URL: http://api:8080
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
     ports:
       - "8081:8080"
     depends_on:

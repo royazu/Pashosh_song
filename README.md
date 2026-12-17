@@ -79,7 +79,19 @@ Ask the indexed catalog a question:
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/chat -ContentType "application/json" -Body (@{ message = "What band is published for the E-LynX PNR-1000?" } | ConvertTo-Json) | ConvertTo-Json -Depth 6
 ```
 
-`/v1/chat` retrieves PDF passages, then asks Gemini to answer only from those pages and to cite the file and page. `CHAT_MODEL` defaults to `gemini-3.5-flash-lite`.
+`/v1/chat` asks Gemini to choose a tool: search the PDF catalog, read the training on-hand count, or record a receipt or issue. `CHAT_MODEL` defaults to `gemini-3.5-flash-lite`.
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/chat -ContentType "application/json" -Body (@{ message = "How many ELB-ELYNX-PNR1000 are on hand in the training ledger?" } | ConvertTo-Json) | ConvertTo-Json -Depth 6
+```
+
+The Telegram channel polls for messages and calls that same chat endpoint. It stays idle until `TELEGRAM_BOT_TOKEN` is set in `.env`. Create the bot with @BotFather, put the token only in `.env`, then:
+
+```powershell
+docker compose up -d --build api channel
+```
+
+Message the bot yourself first. It cannot start a chat.
 
 `business-db` loads the 21 public catalog devices into Postgres. On-hand counts start at zero. A movement is a training receipt or issue, not a real stock figure.
 

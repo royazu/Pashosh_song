@@ -31,11 +31,12 @@ def search(body: SearchRequest) -> dict:
 
 @app.post("/v1/chat")
 def chat(body: ChatRequest) -> dict:
-    from app.chat import ChatUnavailable, answer_question
+    from app.chat import ChatUnavailable
+    from app.agent import assistant_reply
     from app.rag import MissingApiKey
 
     try:
-        return answer_question(body.message, k=body.k)
+        return assistant_reply(body.message, k=body.k)
     except MissingApiKey as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ChatUnavailable as exc:

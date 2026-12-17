@@ -1,0 +1,144 @@
+import io
+import json
+import unittest
+import urllib.error
+
+from app.agent import assistant_reply, dispatch, run_agent
+from app.ledger import record_handover
+
+
+class _Response:
+    def __init__(self, payload: dict):
+        self.payload = json.dumps(payload).encode()
+
+    def read(self) -> bytes:
+        return self.payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args) -> None:
+        return None
+
+
+class AgentToolTest(unittest.TestCase):
+    def test_lookup_is_what_the_model_sees_before_it_answers(self) -> None:
+        seen = []
+
+        def opener(request, timeout=10):
+            self.assertIn("/v1/devices/ELB-ELYNX-PNR1000", request.full_url)
+            return _Response(
+                {
+                    "sku": "ELB-ELYNX-PNR1000",
+                    "name": "E-LynX PNR-1000",
+                    "band": "UHF 225–512 MHz",
+                    "on_hand": 1,
+                }
+            )
+
+        def step(history):
+            seen.append(history)
+            if len(history) == 1:
+                return {
+                    "type": "tool",
+                    "calls": [
+                        {
+                            "name": "lookup_device",
+                            "args": {"sku": "ELB-ELYNX-PNR1000"},
+                            "id": "1",
+                        }
+                    ],
+                }
+            return {"type": "final", "text": "Training on hand is 1."}
+
+        result = assistant_reply("How many are on hand?", step=step, opener=opener)
+        self.assertEqual(result["answer"], "Training on hand is 1.")
+        self.assertIn("Training on hand: 1", seen[1][-1]["content"])
+        self.assertTrue(result["answerable"])
+        self.assertEqual(result["actions"][0]["tool"], "lookup_device")
+
+    def test_record_posts_a_receipt(self) -> None:
+        captured = {}
+
+        def opener(request, timeout=10):
+            captured["url"] = request.full_url
+            captured["body"] = json.loads(request.data.decode())
+            return _Response(
+                {
+                    "id": 2,
+                    "sku": "ELB-ELYNX-PNR1000",
+                    "direction": "received",
+                    "quantity": 1,
+                    "person": "training desk",
+                    "note": "second radio",
+                    "on_hand": 2,
+                }
+            )
+
+        state = {"citations": [], "actions": []}
+        text = dispatch(
+            "record_handover",
+            {
+                "sku": "ELB-ELYNX-PNR1000",
+                "direction": "received",
+                "quantity": "1",
+                "person": "training desk",
+                "note": "second radio",
+            },
+            k=4,
+            search=lambda *args, **kwargs: {},
+            opener=opener,
+            state=state,
+        )
+        self.assertIn("/v1/movements", captured["url"])
+        self.assertEqual(captured["body"]["direction"], "received")
+        self.assertEqual(captured["body"]["quantity"], 1)
+        self.assertIn("on hand is now 2", text)
+        self.assertEqual(state["actions"][0]["on_hand"], 2)
+
+    def test_empty_search_is_not_answerable(self) -> None:
+        def search(query: str, *, k: int) -> dict:
+            return {"hits": [], "answerable": False, "message": "missing"}
+
+        def step(history):
+            if len(history) == 1:
+                return {
+                    "type": "tool",
+                    "calls": [{"name": "search_catalog", "args": {"query": "nope"}, "id": "1"}],
+                }
+            return {"type": "final", "text": "missing"}
+
+        result = run_agent(
+            "nope",
+            step=step,
+            invoke=lambda name, args, state: dispatch(
+                name, args, k=2, search=search, opener=None, state=state
+            ),
+        )
+        self.assertFalse(result["answerable"])
+        self.assertEqual(result["citations"], [])
+
+    def test_ledger_error_is_returned_to_the_model(self) -> None:
+        def opener(request, timeout=10):
+            raise urllib.error.HTTPError(
+                request.full_url,
+                409,
+                "conflict",
+                hdrs=None,
+                fp=io.BytesIO(b'{"detail":"Cannot issue more than the training ledger has on hand."}'),
+            )
+
+        result = record_handover(
+            "ELB-ELYNX-PNR1000",
+            "issued",
+            5,
+            "trainee",
+            None,
+            opener=opener,
+        )
+        self.assertFalse(result["ok"])
+        self.assertIn("Cannot issue", result["detail"])
+
+
+if __name__ == "__main__":
+    unittest.main()

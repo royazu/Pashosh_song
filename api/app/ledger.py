@@ -1,0 +1,70 @@
+"""HTTP calls from the assistant to the training ledger."""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+from urllib.parse import quote
+
+
+def business_db_url() -> str:
+    return os.environ.get("BUSINESS_DB_URL", "http://business-db:8080").rstrip("/")
+
+
+def request_json(
+    method: str,
+    url: str,
+    payload: dict | None = None,
+    *,
+    opener=urllib.request.urlopen,
+    timeout: float = 10,
+) -> dict:
+    data = None
+    headers = {"Accept": "application/json"}
+    if payload is not None:
+        data = json.dumps(payload).encode()
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with opener(request, timeout=timeout) as response:
+            raw = response.read().decode()
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode()
+        detail = raw
+        try:
+            parsed = json.loads(raw)
+            detail = parsed.get("detail", raw)
+        except json.JSONDecodeError:
+            pass
+        return {"ok": False, "status": exc.code, "detail": detail}
+    return {"ok": True, "body": json.loads(raw) if raw else {}}
+
+
+def lookup_device(sku: str, *, opener=urllib.request.urlopen) -> dict:
+    url = f"{business_db_url()}/v1/devices/{quote(sku, safe='')}"
+    return request_json("GET", url, opener=opener)
+
+
+def record_handover(
+    sku: str,
+    direction: str,
+    quantity: int,
+    person: str,
+    note: str | None = None,
+    *,
+    opener=urllib.request.urlopen,
+) -> dict:
+    if direction not in {"received", "issued"}:
+        return {"ok": False, "status": 400, "detail": "direction must be received or issued."}
+    if quantity < 1:
+        return {"ok": False, "status": 400, "detail": "quantity must be at least 1."}
+    payload = {
+        "sku": sku,
+        "direction": direction,
+        "quantity": quantity,
+        "person": person,
+        "note": note or None,
+    }
+    return request_json("POST", f"{business_db_url()}/v1/movements", payload, opener=opener)
