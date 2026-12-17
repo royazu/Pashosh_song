@@ -127,23 +127,19 @@ class AgentToolTest(unittest.TestCase):
         self.assertIs(history[2], tool_content)
 
     def test_gemini_reply_sends_the_original_tool_call_back(self) -> None:
-        from types import SimpleNamespace
-
-        from google.genai import types
-
-        model_content = types.Content(
-            role="model",
-            parts=[
-                types.Part(
-                    function_call=types.FunctionCall(
-                        name="lookup_device",
-                        args={"sku": "ELB-ELYNX-PNR1000"},
-                    ),
-                    thought_signature="c2lnLWtlZXAtbWU=",
-                )
+        signature = "c2lnLWtlZXAtbWU="
+        model_content = {
+            "role": "model",
+            "parts": [
+                {
+                    "functionCall": {
+                        "name": "lookup_device",
+                        "args": {"sku": "ELB-ELYNX-PNR1000"},
+                    },
+                    "thoughtSignature": signature,
+                }
             ],
-        )
-        seen = []
+        }
 
         def opener(request, timeout=10):
             return _Response(
@@ -156,21 +152,21 @@ class AgentToolTest(unittest.TestCase):
             )
 
         def generate(contents):
-            seen.append(list(contents))
-            if len(seen) == 1:
-                return SimpleNamespace(
-                    function_calls=[
-                        SimpleNamespace(name="lookup_device", args={"sku": "ELB-ELYNX-PNR1000"})
-                    ],
-                    candidates=[SimpleNamespace(content=model_content)],
-                )
-            self.assertIs(contents[1], model_content)
-            self.assertEqual(contents[1].parts[0].thought_signature, b"sig-keep-me")
-            return SimpleNamespace(
-                function_calls=[],
-                candidates=[],
-                text="Training on hand is 1.",
-            )
+            if len(contents) == 1:
+                return {"candidates": [{"content": model_content}]}
+            self.assertEqual(contents[1]["parts"][0]["thoughtSignature"], signature)
+            self.assertEqual(contents[2]["role"], "user")
+            self.assertIn("functionResponse", contents[2]["parts"][0])
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "role": "model",
+                            "parts": [{"text": "Training on hand is 1."}],
+                        }
+                    }
+                ]
+            }
 
         result = gemini_reply(
             "How many are on hand?",
@@ -181,6 +177,17 @@ class AgentToolTest(unittest.TestCase):
         )
         self.assertEqual(result["answer"], "Training on hand is 1.")
         self.assertEqual(result["actions"][0]["tool"], "lookup_device")
+
+    def test_missing_signature_uses_the_documented_fallback(self) -> None:
+        from app.agent import _with_signatures
+
+        content = _with_signatures(
+            {"role": "model", "parts": [{"functionCall": {"name": "lookup_device", "args": {}}}]}
+        )
+        self.assertEqual(
+            content["parts"][0]["thoughtSignature"],
+            "skip_thought_signature_validator",
+        )
 
     def test_ledger_error_is_returned_to_the_model(self) -> None:
         def opener(request, timeout=10):

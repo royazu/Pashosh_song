@@ -152,16 +152,6 @@ def run_agent(message: str, *, step, invoke) -> dict:
     raise ChatUnavailable("The assistant stopped before it answered.")
 
 
-def _tool_args(raw: object) -> dict:
-    if isinstance(raw, dict):
-        return raw
-    if isinstance(raw, str) and raw.strip():
-        parsed = json.loads(raw)
-        if isinstance(parsed, dict):
-            return parsed
-    return {}
-
-
 def extend_with_tool_result(contents: list, model_content, tool_content) -> list:
     """Keep the model's tool-call content, including its thought signature."""
     contents.append(model_content)
@@ -171,48 +161,6 @@ def extend_with_tool_result(contents: list, model_content, tool_content) -> list
 
 def _call_name(name: str) -> str:
     return name.split(":")[-1]
-
-
-def _call_args(call) -> dict:
-    raw = getattr(call, "args", None)
-    if raw is None and isinstance(call, dict):
-        raw = call.get("args")
-    if hasattr(raw, "items"):
-        return {key: value for key, value in raw.items()}
-    return _tool_args(raw)
-
-
-def _response_text(response) -> str:
-    try:
-        text = response.text
-    except Exception:
-        text = ""
-    if text:
-        return str(text).strip()
-    parts = []
-    candidates = getattr(response, "candidates", None) or []
-    if not candidates:
-        return ""
-    for part in getattr(candidates[0].content, "parts", None) or []:
-        piece = getattr(part, "text", None)
-        if piece:
-            parts.append(piece)
-    return "".join(parts).strip()
-
-
-def _function_calls(response) -> list:
-    calls = getattr(response, "function_calls", None)
-    if calls:
-        return list(calls)
-    candidates = getattr(response, "candidates", None) or []
-    if not candidates:
-        return []
-    found = []
-    for part in getattr(candidates[0].content, "parts", None) or []:
-        call = getattr(part, "function_call", None)
-        if call:
-            found.append(call)
-    return found
 
 
 def _finish(text: str, state: dict) -> dict:
@@ -231,111 +179,139 @@ def _finish(text: str, state: dict) -> dict:
     }
 
 
+def _with_signatures(content: dict) -> dict:
+    """Copy model content and keep every thoughtSignature Gemini sent."""
+    copied = json.loads(json.dumps(content))
+    for part in copied.get("parts") or []:
+        if "functionCall" in part and not part.get("thoughtSignature"):
+            part["thoughtSignature"] = "skip_thought_signature_validator"
+    return copied
+
+
+def _raw_text(content: dict) -> str:
+    pieces = []
+    for part in content.get("parts") or []:
+        if part.get("text") and "functionCall" not in part:
+            pieces.append(str(part["text"]))
+    return "".join(pieces).strip()
+
+
 def gemini_reply(message: str, *, k: int, search, opener, generate=None) -> dict:
     key = os.environ.get("GEMINI_API_KEY")
     if not key and generate is None:
         raise ChatUnavailable("GEMINI_API_KEY is not set.")
-    from google.genai import types
+    body = {
+        "systemInstruction": {"parts": [{"text": AGENT_SYSTEM}]},
+        "tools": [
+            {
+                "functionDeclarations": [
+                    {
+                        "name": "search_catalog",
+                        "description": "Search the public PDF catalog for a device, band, role, or note.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {"query": {"type": "string"}},
+                            "required": ["query"],
+                        },
+                    },
+                    {
+                        "name": "lookup_device",
+                        "description": "Read the training on-hand count for one catalog SKU. The count is not real inventory.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {"sku": {"type": "string"}},
+                            "required": ["sku"],
+                        },
+                    },
+                    {
+                        "name": "record_handover",
+                        "description": "Record a training receipt or issue. direction is received or issued. Call only when the user asks to receive or issue a device.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "sku": {"type": "string"},
+                                "direction": {"type": "string"},
+                                "quantity": {"type": "integer"},
+                                "person": {"type": "string"},
+                                "note": {"type": "string"},
+                            },
+                            "required": ["sku", "direction", "quantity", "person"],
+                        },
+                    },
+                ]
+            }
+        ],
+    }
 
-    declarations = [
-        types.FunctionDeclaration(
-            name="search_catalog",
-            description="Search the public PDF catalog for a device, band, role, or note.",
-            parameters={
-                "type": "object",
-                "properties": {"query": {"type": "string"}},
-                "required": ["query"],
+    def live_generate(contents: list) -> dict:
+        import urllib.error
+        import urllib.request
+
+        payload = dict(body)
+        payload["contents"] = contents
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{chat_model()}:generateContent"
+        )
+        request = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode(),
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": key or "",
             },
-        ),
-        types.FunctionDeclaration(
-            name="lookup_device",
-            description="Read the training on-hand count for one catalog SKU. The count is not real inventory.",
-            parameters={
-                "type": "object",
-                "properties": {"sku": {"type": "string"}},
-                "required": ["sku"],
-            },
-        ),
-        types.FunctionDeclaration(
-            name="record_handover",
-            description="Record a training receipt or issue. direction is received or issued. Call only when the user asks to receive or issue a device.",
-            parameters={
-                "type": "object",
-                "properties": {
-                    "sku": {"type": "string"},
-                    "direction": {"type": "string"},
-                    "quantity": {"type": "integer"},
-                    "person": {"type": "string"},
-                    "note": {"type": "string"},
-                },
-                "required": ["sku", "direction", "quantity", "person"],
-            },
-        ),
-    ]
-    config = types.GenerateContentConfig(
-        tools=[types.Tool(function_declarations=declarations)],
-        system_instruction=AGENT_SYSTEM,
-    )
-    if generate is None:
-        from google import genai
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return json.loads(response.read().decode() or "{}")
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode()
+            raise ChatUnavailable(f"Gemini chat failed: {detail}") from exc
 
-        client = genai.Client(api_key=key)
-
-        def generate(contents):
-            return client.models.generate_content(
-                model=chat_model(),
-                contents=contents,
-                config=config,
-            )
-
+    generate = generate or live_generate
     state = {"citations": [], "actions": []}
-    contents: list = [
-        types.Content(role="user", parts=[types.Part(text=message)]),
-    ]
+    contents: list = [{"role": "user", "parts": [{"text": message}]}]
     for _ in range(5):
         try:
-            response = generate(contents)
+            payload = generate(contents)
         except ChatUnavailable:
             raise
         except Exception as exc:
             raise ChatUnavailable(f"Gemini chat failed: {exc}") from exc
-        calls = _function_calls(response)
+        candidates = payload.get("candidates") or []
+        if not candidates or not candidates[0].get("content"):
+            raise ChatUnavailable("Gemini returned no answer.")
+        content = candidates[0]["content"]
+        calls = [
+            part for part in content.get("parts") or [] if part.get("functionCall")
+        ]
         if not calls:
-            return _finish(_response_text(response), state)
-        candidates = getattr(response, "candidates", None) or []
-        if not candidates:
-            raise ChatUnavailable("Gemini returned a tool call without content.")
+            return _finish(_raw_text(content), state)
         response_parts = []
-        for call in calls:
-            raw_name = str(getattr(call, "name", "") or "")
+        for part in calls:
+            call = part["functionCall"]
+            raw_name = str(call.get("name") or "")
             result_text = dispatch(
                 _call_name(raw_name),
-                _call_args(call),
+                call.get("args") or {},
                 k=k,
                 search=search,
                 opener=opener,
                 state=state,
             )
-            if hasattr(types.Part, "from_function_response"):
-                response_parts.append(
-                    types.Part.from_function_response(
-                        name=raw_name,
-                        response={"result": result_text},
-                    )
-                )
-            else:
-                response_parts.append(
-                    types.Part(
-                        function_response=types.FunctionResponse(
-                            name=raw_name,
-                            response={"result": result_text},
-                        )
-                    )
-                )
+            response_parts.append(
+                {
+                    "functionResponse": {
+                        "name": raw_name,
+                        "response": {"result": result_text},
+                    }
+                }
+            )
         extend_with_tool_result(
             contents,
-            candidates[0].content,
-            types.Content(role="tool", parts=response_parts),
+            _with_signatures(content),
+            {"role": "user", "parts": response_parts},
         )
     raise ChatUnavailable("The assistant stopped before it answered.")
 
