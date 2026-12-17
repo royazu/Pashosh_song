@@ -1,0 +1,84 @@
+# AI Business Assistant (Docker bootstrap)
+
+Thin FastAPI health stubs and Compose wiring so `docker compose build` works. The LangChain agent, RAG ingest, and Telegram channel are **not** implemented in this slice.
+
+Local folder after install:
+
+`C:\Users\azoal\OneDrive - Technion\Desktop\ai-business-assistant`
+
+## Images
+
+| Service | Image | Listens | Notes |
+| --- | --- | --- | --- |
+| `channel` | custom (`python:3.11-slim`) | `0.0.0.0:8080` | `httpx` only (plus FastAPI/uvicorn for `/health`). No LangChain. Host port **8081**. |
+| `api` | custom (`python:3.11-slim`) | `0.0.0.0:8080` | FastAPI health stub. Requirements already list LangChain, `chromadb` client, and `langchain-google-genai`. Host port **8080**. |
+| `business-db` | custom (`python:3.11-slim`) | `0.0.0.0:8080` | FastAPI + SQLAlchemy + psycopg. No LangChain. Host port **8082**. |
+| `ingest` | custom (`python:3.11-slim`) | CLI (exits) | Chroma client + text splitter + `google-genai`. No FastAPI. One-shot. |
+| `postgres` | `postgres:16-alpine` | 5432 | In-cluster / Compose volume. |
+| `chroma` | `chromadb/chroma` | 8000 | Official image. |
+| `ollama` | `ollama/ollama` | 11434 | Optional Compose profile `local-llm` only. |
+
+Internal DNS (Compose network): `channel` → `http://api:8080`, `api` → `http://chroma:8000` and `http://business-db:8080`, `business-db` → `postgres:5432`.
+
+## Install onto the Desktop (Windows PowerShell)
+
+From the folder that contains `install-to-desktop.ps1`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-to-desktop.ps1
+```
+
+The script writes this tree into the Desktop path above. It does **not** overwrite `devices.json` or `devices.sqlite` if those files already exist.
+
+## Run
+
+Requires Docker Desktop. In PowerShell:
+
+```powershell
+cd "C:\Users\azoal\OneDrive - Technion\Desktop\ai-business-assistant"
+docker compose build
+docker compose up --build
+```
+
+Optional local LLM container (not required; Gemini is the planned default):
+
+```powershell
+docker compose --profile local-llm up --build
+```
+
+Health checks (Windows):
+
+```powershell
+curl.exe http://127.0.0.1:8080/health
+curl.exe http://127.0.0.1:8081/health
+curl.exe http://127.0.0.1:8082/health
+```
+
+Interactive docs for the stubs: `http://127.0.0.1:8080/docs`, `http://127.0.0.1:8081/docs`, `http://127.0.0.1:8082/docs`.
+
+`ingest` runs once and exits `0` with `ingest stub: no documents indexed`. Re-run with:
+
+```powershell
+docker compose run --rm ingest
+```
+
+Stop:
+
+```powershell
+docker compose down
+```
+
+## Layout
+
+```
+ai-business-assistant/
+  docker-compose.yml
+  .dockerignore
+  README.md
+  channel/
+  api/
+  business-db/
+  ingest/
+```
+
+One Dockerfile per custom service. Dependencies stay in that service’s `requirements.txt` — LangChain is not installed in `channel` or `business-db`.
