@@ -162,60 +162,182 @@ def _tool_args(raw: object) -> dict:
     return {}
 
 
-def gemini_step(history: list[dict]):
-    key = os.environ.get("GEMINI_API_KEY")
-    if not key:
-        raise ChatUnavailable("GEMINI_API_KEY is not set.")
-    from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
-    from langchain_core.tools import tool
-    from langchain_google_genai import ChatGoogleGenerativeAI
+def extend_with_tool_result(contents: list, model_content, tool_content) -> list:
+    """Keep the model's tool-call content, including its thought signature."""
+    contents.append(model_content)
+    contents.append(tool_content)
+    return contents
 
-    @tool
-    def search_catalog(query: str) -> str:
-        """Search the public PDF catalog for a device, band, role, or note."""
-        return query
 
-    @tool
-    def lookup_device(sku: str) -> str:
-        """Read the training on-hand count for one catalog SKU. The count is not real inventory."""
-        return sku
+def _call_name(name: str) -> str:
+    return name.split(":")[-1]
 
-    @tool
-    def record_handover(
-        sku: str, direction: str, quantity: int, person: str, note: str = ""
-    ) -> str:
-        """Record a training receipt or issue. direction is received or issued. Call only when the user asks to receive or issue a device."""
-        return sku
 
-    llm = ChatGoogleGenerativeAI(model=chat_model(), google_api_key=key).bind_tools(
-        [search_catalog, lookup_device, record_handover]
-    )
-    messages = [SystemMessage(content=AGENT_SYSTEM)]
-    for item in history:
-        if item["role"] == "user":
-            messages.append(HumanMessage(content=item["content"]))
-        elif item["role"] == "assistant":
-            messages.append(item["message"])
-        elif item["role"] == "tool":
-            messages.append(ToolMessage(content=item["content"], tool_call_id=item["id"]))
+def _call_args(call) -> dict:
+    raw = getattr(call, "args", None)
+    if raw is None and isinstance(call, dict):
+        raw = call.get("args")
+    if hasattr(raw, "items"):
+        return {key: value for key, value in raw.items()}
+    return _tool_args(raw)
+
+
+def _response_text(response) -> str:
     try:
-        ai = llm.invoke(messages)
-    except Exception as exc:
-        raise ChatUnavailable(f"Gemini chat failed: {exc}") from exc
-    calls = []
-    for call in getattr(ai, "tool_calls", None) or []:
-        calls.append(
-            {
-                "name": call["name"],
-                "args": _tool_args(call.get("args")),
-                "id": call.get("id") or call["name"],
-            }
-        )
-    if calls:
-        return {"type": "tool", "calls": calls, "message": ai}
-    from app.chat import _message_text
+        text = response.text
+    except Exception:
+        text = ""
+    if text:
+        return str(text).strip()
+    parts = []
+    candidates = getattr(response, "candidates", None) or []
+    if not candidates:
+        return ""
+    for part in getattr(candidates[0].content, "parts", None) or []:
+        piece = getattr(part, "text", None)
+        if piece:
+            parts.append(piece)
+    return "".join(parts).strip()
 
-    return {"type": "final", "text": _message_text(ai.content)}
+
+def _function_calls(response) -> list:
+    calls = getattr(response, "function_calls", None)
+    if calls:
+        return list(calls)
+    candidates = getattr(response, "candidates", None) or []
+    if not candidates:
+        return []
+    found = []
+    for part in getattr(candidates[0].content, "parts", None) or []:
+        call = getattr(part, "function_call", None)
+        if call:
+            found.append(call)
+    return found
+
+
+def _finish(text: str, state: dict) -> dict:
+    if not text:
+        raise ChatUnavailable("Gemini returned an empty answer.")
+    only_empty_search = (
+        len(state["actions"]) == 1
+        and state["actions"][0].get("tool") == "search_catalog"
+        and state["actions"][0].get("hits") == 0
+    )
+    return {
+        "answer": text,
+        "citations": state["citations"],
+        "actions": state["actions"],
+        "answerable": not only_empty_search,
+    }
+
+
+def gemini_reply(message: str, *, k: int, search, opener, generate=None) -> dict:
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key and generate is None:
+        raise ChatUnavailable("GEMINI_API_KEY is not set.")
+    from google.genai import types
+
+    declarations = [
+        types.FunctionDeclaration(
+            name="search_catalog",
+            description="Search the public PDF catalog for a device, band, role, or note.",
+            parameters={
+                "type": "object",
+                "properties": {"query": {"type": "string"}},
+                "required": ["query"],
+            },
+        ),
+        types.FunctionDeclaration(
+            name="lookup_device",
+            description="Read the training on-hand count for one catalog SKU. The count is not real inventory.",
+            parameters={
+                "type": "object",
+                "properties": {"sku": {"type": "string"}},
+                "required": ["sku"],
+            },
+        ),
+        types.FunctionDeclaration(
+            name="record_handover",
+            description="Record a training receipt or issue. direction is received or issued. Call only when the user asks to receive or issue a device.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "sku": {"type": "string"},
+                    "direction": {"type": "string"},
+                    "quantity": {"type": "integer"},
+                    "person": {"type": "string"},
+                    "note": {"type": "string"},
+                },
+                "required": ["sku", "direction", "quantity", "person"],
+            },
+        ),
+    ]
+    config = types.GenerateContentConfig(
+        tools=[types.Tool(function_declarations=declarations)],
+        system_instruction=AGENT_SYSTEM,
+    )
+    if generate is None:
+        from google import genai
+
+        client = genai.Client(api_key=key)
+
+        def generate(contents):
+            return client.models.generate_content(
+                model=chat_model(),
+                contents=contents,
+                config=config,
+            )
+
+    state = {"citations": [], "actions": []}
+    contents: list = [
+        types.Content(role="user", parts=[types.Part(text=message)]),
+    ]
+    for _ in range(5):
+        try:
+            response = generate(contents)
+        except ChatUnavailable:
+            raise
+        except Exception as exc:
+            raise ChatUnavailable(f"Gemini chat failed: {exc}") from exc
+        calls = _function_calls(response)
+        if not calls:
+            return _finish(_response_text(response), state)
+        candidates = getattr(response, "candidates", None) or []
+        if not candidates:
+            raise ChatUnavailable("Gemini returned a tool call without content.")
+        response_parts = []
+        for call in calls:
+            raw_name = str(getattr(call, "name", "") or "")
+            result_text = dispatch(
+                _call_name(raw_name),
+                _call_args(call),
+                k=k,
+                search=search,
+                opener=opener,
+                state=state,
+            )
+            if hasattr(types.Part, "from_function_response"):
+                response_parts.append(
+                    types.Part.from_function_response(
+                        name=raw_name,
+                        response={"result": result_text},
+                    )
+                )
+            else:
+                response_parts.append(
+                    types.Part(
+                        function_response=types.FunctionResponse(
+                            name=raw_name,
+                            response={"result": result_text},
+                        )
+                    )
+                )
+        extend_with_tool_result(
+            contents,
+            candidates[0].content,
+            types.Content(role="tool", parts=response_parts),
+        )
+    raise ChatUnavailable("The assistant stopped before it answered.")
 
 
 def assistant_reply(
@@ -229,11 +351,10 @@ def assistant_reply(
     import urllib.request
 
     live_opener = opener or urllib.request.urlopen
+    if step is None:
+        return gemini_reply(message, k=k, search=search, opener=live_opener)
 
     def invoke(name: str, args: dict, state: dict) -> str:
         return dispatch(name, args, k=k, search=search, opener=live_opener, state=state)
 
-    def live_step(history: list[dict]) -> dict:
-        return gemini_step(history)
-
-    return run_agent(message, step=step or live_step, invoke=invoke)
+    return run_agent(message, step=step, invoke=invoke)

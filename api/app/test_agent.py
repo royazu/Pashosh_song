@@ -3,7 +3,7 @@ import json
 import unittest
 import urllib.error
 
-from app.agent import assistant_reply, dispatch, run_agent
+from app.agent import assistant_reply, dispatch, extend_with_tool_result, gemini_reply, run_agent
 from app.ledger import record_handover
 
 
@@ -117,6 +117,70 @@ class AgentToolTest(unittest.TestCase):
         )
         self.assertFalse(result["answerable"])
         self.assertEqual(result["citations"], [])
+
+    def test_tool_round_keeps_the_model_content(self) -> None:
+        model_content = object()
+        tool_content = object()
+        history = ["user"]
+        extend_with_tool_result(history, model_content, tool_content)
+        self.assertIs(history[1], model_content)
+        self.assertIs(history[2], tool_content)
+
+    def test_gemini_reply_sends_the_original_tool_call_back(self) -> None:
+        from types import SimpleNamespace
+
+        from google.genai import types
+
+        model_content = types.Content(
+            role="model",
+            parts=[
+                types.Part(
+                    function_call=types.FunctionCall(
+                        name="lookup_device",
+                        args={"sku": "ELB-ELYNX-PNR1000"},
+                    ),
+                    thought_signature="c2lnLWtlZXAtbWU=",
+                )
+            ],
+        )
+        seen = []
+
+        def opener(request, timeout=10):
+            return _Response(
+                {
+                    "sku": "ELB-ELYNX-PNR1000",
+                    "name": "E-LynX PNR-1000",
+                    "band": "UHF 225–512 MHz",
+                    "on_hand": 1,
+                }
+            )
+
+        def generate(contents):
+            seen.append(list(contents))
+            if len(seen) == 1:
+                return SimpleNamespace(
+                    function_calls=[
+                        SimpleNamespace(name="lookup_device", args={"sku": "ELB-ELYNX-PNR1000"})
+                    ],
+                    candidates=[SimpleNamespace(content=model_content)],
+                )
+            self.assertIs(contents[1], model_content)
+            self.assertEqual(contents[1].parts[0].thought_signature, b"sig-keep-me")
+            return SimpleNamespace(
+                function_calls=[],
+                candidates=[],
+                text="Training on hand is 1.",
+            )
+
+        result = gemini_reply(
+            "How many are on hand?",
+            k=4,
+            search=lambda *args, **kwargs: {},
+            opener=opener,
+            generate=generate,
+        )
+        self.assertEqual(result["answer"], "Training on hand is 1.")
+        self.assertEqual(result["actions"][0]["tool"], "lookup_device")
 
     def test_ledger_error_is_returned_to_the_model(self) -> None:
         def opener(request, timeout=10):
