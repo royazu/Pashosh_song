@@ -4,9 +4,11 @@ from fastapi import FastAPI, HTTPException, Query
 from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
-from app.database import init_db, on_hand, record_movement
+import os
+
+from app.database import add_device, grant_add_devices, identify_admin, init_db, on_hand, record_movement
 from app.models import Device, Movement
-from app.schemas import DeviceOut, MovementIn, MovementOut
+from app.schemas import DeviceIn, DeviceOut, GrantIn, IdentifyIn, MovementIn, MovementOut, OperatorOut
 
 SessionLocal: sessionmaker | None = None
 
@@ -56,6 +58,73 @@ def health() -> dict[str, str]:
     finally:
         db.close()
     return {"status": "ok", "service": "business-db"}
+
+
+def admin_secret() -> str:
+    return os.environ.get("ADMIN_SECRET", "").strip()
+
+
+@app.post("/v1/operators/identify", response_model=OperatorOut)
+def identify(body: IdentifyIn) -> OperatorOut:
+    expected = admin_secret()
+    if not expected or body.secret != expected:
+        raise HTTPException(status_code=403, detail="Admin identification failed.")
+    db = session()
+    try:
+        operator = identify_admin(db, body.actor_id)
+        return OperatorOut(
+            actor_id=operator.actor_id,
+            role=operator.role,
+            can_add_devices=operator.can_add_devices,
+        )
+    finally:
+        db.close()
+
+
+@app.get("/v1/operators/{actor_id}", response_model=OperatorOut)
+def get_operator(actor_id: str) -> OperatorOut:
+    db = session()
+    try:
+        operator = db.get(Operator, actor_id)
+        if operator is None:
+            raise HTTPException(status_code=404, detail="This user has not identified.")
+        return OperatorOut(
+            actor_id=operator.actor_id,
+            role=operator.role,
+            can_add_devices=operator.can_add_devices,
+        )
+    finally:
+        db.close()
+
+
+@app.post("/v1/operators/grant", response_model=OperatorOut)
+def grant(body: GrantIn) -> OperatorOut:
+    db = session()
+    try:
+        operator = grant_add_devices(db, actor_id=body.actor_id, granted_by=body.granted_by)
+        return OperatorOut(
+            actor_id=operator.actor_id,
+            role=operator.role,
+            can_add_devices=operator.can_add_devices,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    finally:
+        db.close()
+
+
+@app.post("/v1/devices", response_model=DeviceOut)
+def create_device(body: DeviceIn) -> DeviceOut:
+    db = session()
+    try:
+        device = add_device(db, actor_id=body.actor_id, fields=body.model_dump())
+        return device_out(db, device)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    finally:
+        db.close()
 
 
 @app.get("/v1/devices", response_model=list[DeviceOut])

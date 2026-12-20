@@ -54,6 +54,28 @@ def list_catalog(form_factor: str | None = None, *, opener=urllib.request.urlope
     return request_json("GET", url, opener=opener)
 
 
+def identify_admin(actor_id: str, secret: str, *, opener=urllib.request.urlopen) -> dict:
+    return request_json(
+        "POST",
+        f"{business_db_url()}/v1/operators/identify",
+        {"actor_id": actor_id, "secret": secret},
+        opener=opener,
+    )
+
+
+def grant_add_devices(actor_id: str, granted_by: str, *, opener=urllib.request.urlopen) -> dict:
+    return request_json(
+        "POST",
+        f"{business_db_url()}/v1/operators/grant",
+        {"actor_id": actor_id, "granted_by": granted_by},
+        opener=opener,
+    )
+
+
+def add_device(fields: dict, *, opener=urllib.request.urlopen) -> dict:
+    return request_json("POST", f"{business_db_url()}/v1/devices", fields, opener=opener)
+
+
 def record_handover(
     sku: str,
     direction: str,

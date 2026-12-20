@@ -22,6 +22,19 @@ class _Response:
 
 
 class AgentToolTest(unittest.TestCase):
+    def test_add_device_requires_an_identified_caller(self) -> None:
+        state = {"citations": [], "actions": []}
+        text = dispatch(
+            "add_device",
+            {"sku": "TRAIN-RADIO-1", "name": "Training radio"},
+            k=4,
+            search=lambda *args, **kwargs: {},
+            opener=None,
+            state=state,
+        )
+        self.assertIn("Identify first", text)
+        self.assertFalse(state["actions"][0]["ok"])
+
     def test_list_catalog_returns_sku_name_and_band(self) -> None:
         def opener(request, timeout=10):
             self.assertIn("/v1/devices", request.full_url)

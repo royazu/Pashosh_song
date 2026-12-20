@@ -5,6 +5,36 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class IdentifyIn(BaseModel):
+    actor_id: str = Field(min_length=1, max_length=64)
+    secret: str = Field(min_length=1, max_length=200)
+
+
+class GrantIn(BaseModel):
+    actor_id: str = Field(min_length=1, max_length=64)
+    granted_by: str = Field(min_length=1, max_length=64)
+
+
+class OperatorOut(BaseModel):
+    actor_id: str
+    role: str
+    can_add_devices: bool
+
+
+class DeviceIn(BaseModel):
+    actor_id: str = Field(min_length=1, max_length=64)
+    sku: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=200)
+    manufacturer: str | None = None
+    family: str | None = None
+    form_factor: str | None = None
+    band: str | None = None
+    role: str | None = None
+    idf_use: str | None = None
+    notes: str | None = None
+    sources: list[str] | None = None
+
+
 class DeviceOut(BaseModel):
     sku: str
     name: str

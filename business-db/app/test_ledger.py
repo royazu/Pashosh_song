@@ -4,7 +4,7 @@ import unittest
 
 from sqlalchemy.orm import sessionmaker
 
-from app.database import init_db, on_hand, record_movement
+from app.database import add_device, grant_add_devices, identify_admin, init_db, on_hand, record_movement
 from app.models import Device
 
 
@@ -59,6 +59,30 @@ class LedgerTest(unittest.TestCase):
                 person="trainee",
                 note=None,
             )
+
+    def test_only_an_identified_admin_or_granted_user_can_add_a_device(self) -> None:
+        with self.assertRaises(PermissionError):
+            add_device(
+                self.db,
+                actor_id="44",
+                fields={"sku": "TRAIN-RADIO-1", "name": "Training radio"},
+            )
+        identify_admin(self.db, "44")
+        device = add_device(
+            self.db,
+            actor_id="44",
+            fields={"sku": "TRAIN-RADIO-1", "name": "Training radio"},
+        )
+        self.assertEqual(device.band, "not in the public catalog")
+        grant_add_devices(self.db, actor_id="55", granted_by="44")
+        added = add_device(
+            self.db,
+            actor_id="55",
+            fields={"sku": "TRAIN-RADIO-2", "name": "Second training radio", "band": "VHF"},
+        )
+        self.assertEqual(added.sku, "TRAIN-RADIO-2")
+        with self.assertRaises(PermissionError):
+            grant_add_devices(self.db, actor_id="66", granted_by="55")
 
     def test_unknown_sku_is_rejected(self) -> None:
         with self.assertRaises(LookupError):

@@ -39,6 +39,18 @@ NO_ANSWER = {
     "en": "The assistant did not answer.",
     "he": "העוזר לא ענה.",
 }
+IDENTIFIED = {
+    "en": "You are identified as admin. You can add a device, or grant another Telegram user id permission to add devices.",
+    "he": "זוהית כמנהל. אפשר להוסיף מכשיר, או לתת למזהה טלגרם אחר הרשאה להוסיף מכשירים.",
+}
+IDENTIFY_FAILED = {
+    "en": "Admin identification failed.",
+    "he": "זיהוי המנהל נכשל.",
+}
+IDENTIFY_USAGE = {
+    "en": "Send /identify admin and the admin secret. The secret is not sent to the assistant.",
+    "he": "שלחו /identify admin ואת סוד המנהל. הסוד לא נשלח לעוזר.",
+}
 
 _BOLD = re.compile(r"\*\*(.+?)\*\*", re.DOTALL)
 
@@ -79,6 +91,13 @@ def chosen_language(text: str) -> str | None:
     return None
 
 
+def _identify_secret(text: str) -> str:
+    parts = text.split(None, 2)
+    if len(parts) < 3 or parts[1].casefold() != "admin":
+        return ""
+    return parts[2].strip()
+
+
 def handle_updates(
     updates: list[dict],
     *,
@@ -86,8 +105,10 @@ def handle_updates(
     send,
     preferences: dict,
     answer_callback=None,
+    identify=None,
 ) -> int | None:
     offset = None
+    identify = identify or _identify_api
     for update in updates:
         offset = int(update["update_id"]) + 1
         callback = update.get("callback_query")
@@ -113,7 +134,26 @@ def handle_updates(
             send(chat_id, LANGUAGE_PROMPT, LANGUAGE_BUTTONS)
             continue
         language = preferences[chat_id]
-        reply = ask(text, language)
+        actor_id = str((message.get("from") or {}).get("id") or chat_id)
+        if text.startswith("/whoami"):
+            send(chat_id, actor_id)
+            continue
+        if text.casefold() in {"i am admin", "i'm admin", "אני מנהל", "אני admin"}:
+            send(chat_id, IDENTIFY_USAGE[language])
+            continue
+        if text.startswith("/identify"):
+            secret = _identify_secret(text)
+            if not secret:
+                send(chat_id, IDENTIFY_USAGE[language])
+                continue
+            try:
+                identify(actor_id, secret)
+            except Exception:
+                send(chat_id, IDENTIFY_FAILED[language])
+                continue
+            send(chat_id, IDENTIFIED[language])
+            continue
+        reply = ask(text, language, actor_id)
         answer = str(reply.get("answer") or NO_ANSWER[language])
         send(chat_id, answer[:4000])
     return offset
@@ -177,12 +217,21 @@ def _fetch(token: str, offset: int | None) -> list[dict]:
     return list(body.get("result") or [])
 
 
-def _ask_api(text: str, language: str) -> dict:
+def _ask_api(text: str, language: str, actor_id: str) -> dict:
     base = os.environ.get("API_URL", "http://api:8080").rstrip("/")
     return post_json(
         f"{base}/v1/chat",
-        {"message": text, "language": language},
+        {"message": text, "language": language, "actor_id": actor_id},
         timeout=60,
+    )
+
+
+def _identify_api(actor_id: str, secret: str) -> dict:
+    base = os.environ.get("API_URL", "http://api:8080").rstrip("/")
+    return post_json(
+        f"{base}/v1/identify",
+        {"actor_id": actor_id, "secret": secret},
+        timeout=15,
     )
 
 

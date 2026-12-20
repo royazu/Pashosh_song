@@ -7,7 +7,7 @@ class TelegramUpdateTest(unittest.TestCase):
     def test_start_asks_for_a_language_and_does_not_call_the_assistant(self) -> None:
         sent = []
 
-        def ask(text: str, language: str) -> dict:
+        def ask(text: str, language: str, actor_id: str) -> dict:
             raise AssertionError(text)
 
         offset = handle_updates(
@@ -25,9 +25,10 @@ class TelegramUpdateTest(unittest.TestCase):
         sent = []
         preferences = {}
 
-        def ask(text: str, language: str) -> dict:
+        def ask(text: str, language: str, actor_id: str) -> dict:
             self.assertEqual(text, "How many are on hand?")
             self.assertEqual(language, "en")
+            self.assertEqual(actor_id, "3")
             return {"answer": "Training on hand is **1**."}
 
         offset = handle_updates(
@@ -43,7 +44,11 @@ class TelegramUpdateTest(unittest.TestCase):
                 {"update_id": 2, "message": {"chat": {"id": 3}}},
                 {
                     "update_id": 3,
-                    "message": {"chat": {"id": 3}, "text": "How many are on hand?"},
+                    "message": {
+                        "chat": {"id": 3},
+                        "from": {"id": 3},
+                        "text": "How many are on hand?",
+                    },
                 },
             ],
             ask=ask,
@@ -54,6 +59,37 @@ class TelegramUpdateTest(unittest.TestCase):
         self.assertEqual(preferences[3], "en")
         self.assertEqual(sent[0], (3, READY["en"]))
         self.assertEqual(sent[1], (3, "Training on hand is **1**."))
+
+    def test_identify_does_not_send_the_secret_to_the_assistant(self) -> None:
+        sent = []
+        seen = []
+
+        def ask(text: str, language: str, actor_id: str) -> dict:
+            raise AssertionError(text)
+
+        def identify(actor_id: str, secret: str) -> dict:
+            seen.append((actor_id, secret))
+            return {"role": "admin"}
+
+        handle_updates(
+            [
+                {
+                    "update_id": 1,
+                    "message": {
+                        "chat": {"id": 8},
+                        "from": {"id": 44},
+                        "text": "/identify admin training-secret",
+                    },
+                }
+            ],
+            ask=ask,
+            send=lambda chat_id, text, reply_markup=None: sent.append(text),
+            preferences={8: "en"},
+            identify=identify,
+        )
+        self.assertEqual(seen, [("44", "training-secret")])
+        self.assertIn("identified as admin", sent[0])
+        self.assertNotIn("training-secret", sent[0])
 
     def test_bold_markers_become_html_and_are_removed_from_plain_text(self) -> None:
         self.assertEqual(telegram_html("on hand is **1**."), "on hand is <b>1</b>.")

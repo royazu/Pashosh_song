@@ -55,6 +55,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-gemini-embedding-001}
       CHAT_MODEL: ${CHAT_MODEL:-gemini-3.5-flash-lite}
+      ADMIN_SECRET: ${ADMIN_SECRET:-}
       OLLAMA_HOST: http://ollama:11434
     ports:
       - "8080:8080"
@@ -78,6 +79,7 @@ services:
       context: ./business-db
     environment:
       DATABASE_URL: postgresql+psycopg://assistant:assistant@postgres:5432/furniture
+      ADMIN_SECRET: ${ADMIN_SECRET:-}
     ports:
       - "8082:8080"
     depends_on:

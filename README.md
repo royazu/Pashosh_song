@@ -79,7 +79,7 @@ Ask the indexed catalog a question:
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/chat -ContentType "application/json" -Body (@{ message = "What band is published for the E-LynX PNR-1000?" } | ConvertTo-Json) | ConvertTo-Json -Depth 6
 ```
 
-`/v1/chat` asks Gemini to choose a tool: list the catalog, search the PDF catalog, read the training on-hand count, or record a receipt or issue. `CHAT_MODEL` defaults to `gemini-3.5-flash-lite`. Optional `language` is `he` or `en`.
+`/v1/chat` asks Gemini to choose a tool: list the catalog, search the PDF catalog, read the training on-hand count, record a receipt or issue, add a device, or grant permission to add devices. `CHAT_MODEL` defaults to `gemini-3.5-flash-lite`. Optional `language` is `he` or `en`.
 
 `GET /health` on the API returns 503 unless Chroma has the `comms-docs` collection, the training ledger answers, and Gemini accepts the API key.
 
@@ -94,6 +94,8 @@ docker compose up -d --build api channel
 ```
 
 Message the bot yourself first. It cannot start a chat. `/start` asks for Hebrew or English, and later answers stay in that language until the next `/start`. Replies use Telegram HTML, so `**bold**` is shown as bold.
+
+To add a device, set `ADMIN_SECRET` in `.env`, rebuild, then send `/identify admin` and that secret. The secret is checked by the ledger and is not sent to Gemini. After that, ask the bot to add a device. An admin can grant another Telegram user id permission to add devices. `/whoami` shows your Telegram user id. A device added this way is stored in the database. PDF search still reads the indexed manual.
 
 `business-db` loads the 21 public catalog devices into Postgres. On-hand counts start at zero. A movement is a training receipt or issue, not a real stock figure.
 

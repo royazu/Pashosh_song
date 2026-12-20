@@ -16,6 +16,12 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
     k: int = Field(default=4, ge=1, le=8)
     language: Literal["he", "en"] | None = None
+    actor_id: str | None = Field(default=None, max_length=64)
+
+
+class IdentifyRequest(BaseModel):
+    actor_id: str = Field(min_length=1, max_length=64)
+    secret: str = Field(min_length=1, max_length=200)
 
 
 @app.get("/health")
@@ -45,8 +51,23 @@ def chat(body: ChatRequest) -> dict:
     from app.rag import MissingApiKey
 
     try:
-        return assistant_reply(body.message, k=body.k, language=body.language)
+        return assistant_reply(
+            body.message,
+            k=body.k,
+            language=body.language,
+            actor_id=body.actor_id,
+        )
     except MissingApiKey as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ChatUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/v1/identify")
+def identify(body: IdentifyRequest) -> dict:
+    from app.ledger import identify_admin
+
+    result = identify_admin(body.actor_id, body.secret)
+    if not result.get("ok"):
+        raise HTTPException(status_code=403, detail="Admin identification failed.")
+    return result["body"]

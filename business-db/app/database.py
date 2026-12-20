@@ -13,7 +13,7 @@ from pathlib import Path
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.models import Base, Device, Movement
+from app.models import Base, Device, Movement, Operator
 
 CATALOG_PATH = Path(__file__).with_name("devices.json")
 
@@ -87,6 +87,64 @@ def on_hand(session: Session, sku: str) -> int:
         elif movement.direction == "issued":
             total -= movement.quantity
     return total
+
+
+MISSING = "not in the public catalog"
+
+
+def identify_admin(session: Session, actor_id: str) -> Operator:
+    operator = session.get(Operator, actor_id)
+    if operator is None:
+        operator = Operator(actor_id=actor_id, role="admin", can_add_devices=True)
+        session.add(operator)
+    else:
+        operator.role = "admin"
+        operator.can_add_devices = True
+    session.commit()
+    session.refresh(operator)
+    return operator
+
+
+def grant_add_devices(session: Session, *, actor_id: str, granted_by: str) -> Operator:
+    granter = session.get(Operator, granted_by)
+    if granter is None or granter.role != "admin":
+        raise PermissionError("Only an admin can grant permission to add devices.")
+    operator = session.get(Operator, actor_id)
+    if operator is None:
+        operator = Operator(actor_id=actor_id, role="writer", can_add_devices=True)
+        session.add(operator)
+    else:
+        operator.can_add_devices = True
+        if operator.role != "admin":
+            operator.role = "writer"
+    session.commit()
+    session.refresh(operator)
+    return operator
+
+
+def add_device(session: Session, *, actor_id: str, fields: dict) -> Device:
+    operator = session.get(Operator, actor_id)
+    if operator is None or not operator.can_add_devices:
+        raise PermissionError("This user cannot add devices.")
+    sku = str(fields["sku"]).strip()
+    if session.get(Device, sku) is not None:
+        raise ValueError(f"Catalog device {sku} already exists.")
+    device = Device(
+        sku=sku,
+        name=str(fields.get("name") or "").strip() or MISSING,
+        manufacturer=str(fields.get("manufacturer") or "").strip() or MISSING,
+        family=str(fields.get("family") or "").strip() or MISSING,
+        form_factor=str(fields.get("form_factor") or "").strip() or MISSING,
+        band=str(fields.get("band") or "").strip() or MISSING,
+        role=str(fields.get("role") or "").strip() or MISSING,
+        idf_use=str(fields.get("idf_use") or "").strip() or MISSING,
+        notes=str(fields.get("notes") or "").strip() or MISSING,
+        sources=list(fields.get("sources") or []),
+    )
+    session.add(device)
+    session.commit()
+    session.refresh(device)
+    return device
 
 
 def record_movement(

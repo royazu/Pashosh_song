@@ -10,7 +10,7 @@ import json
 import os
 
 from app.chat import NOT_IN_CATALOG, ChatUnavailable, chat_model, passages_block
-from app.ledger import list_catalog, lookup_device, record_handover
+from app.ledger import add_device, grant_add_devices, list_catalog, lookup_device, record_handover
 from app.rag import search_pdfs
 
 AGENT_SYSTEM = """You are a training assistant for a public communications-equipment catalog.
@@ -19,6 +19,8 @@ Use list_catalog when the user asks which devices are in the catalog, or asks fo
 Use search_catalog for what a device is, its published band, role, or notes.
 Use lookup_device for the training on-hand count of one SKU such as ELB-ELYNX-PNR1000.
 If the user names a device but not its SKU, search_catalog first and read the SKU from the passage.
+Use add_device only when the identified user asks to add a new catalog device. The caller identity is already known. Do not ask the user to prove they are admin.
+Use grant_add_devices only when an admin asks to let another Telegram user id add devices.
 Use record_handover only when the user asks to receive or issue a device.
 direction is received or issued. person is the name they gave, or "training desk" if they gave none.
 On-hand counts are a training ledger, not real inventory. Prices in the catalog are not real.
@@ -139,13 +141,75 @@ def perform_record(
     )
 
 
-def dispatch(name: str, args: dict, *, k: int, search, opener, state: dict) -> str:
+def perform_add(args: dict, *, actor_id: str | None, opener, state: dict) -> str:
+    sku = str(args.get("sku") or "").strip()
+    if not actor_id:
+        state["actions"].append({"tool": "add_device", "sku": sku, "ok": False})
+        return "Identify first. Send /identify admin and the admin secret."
+    if not sku or not str(args.get("name") or "").strip():
+        state["actions"].append({"tool": "add_device", "sku": sku, "ok": False})
+        return "A new device needs a SKU and a name."
+    fields = {
+        "actor_id": actor_id,
+        "sku": sku,
+        "name": str(args.get("name") or "").strip(),
+        "manufacturer": args.get("manufacturer"),
+        "family": args.get("family"),
+        "form_factor": args.get("form_factor"),
+        "band": args.get("band"),
+        "role": args.get("role"),
+        "notes": args.get("notes"),
+    }
+    result = add_device(fields, opener=opener)
+    state["actions"].append({"tool": "add_device", "sku": sku, "ok": bool(result.get("ok"))})
+    if not result.get("ok"):
+        return f"Device was not added: {result.get('detail')}"
+    body = result["body"]
+    return (
+        f"Added {body['sku']} {body['name']} to the catalog database. "
+        "PDF search still reads the indexed manual, so this new device is in the database list, not in the PDF."
+    )
+
+
+def perform_grant(actor_id: str, *, granted_by: str | None, opener, state: dict) -> str:
+    target = actor_id.strip()
+    if not granted_by:
+        state["actions"].append({"tool": "grant_add_devices", "actor_id": target, "ok": False})
+        return "Identify as admin before granting permission."
+    result = grant_add_devices(target, granted_by, opener=opener)
+    state["actions"].append(
+        {"tool": "grant_add_devices", "actor_id": target, "ok": bool(result.get("ok"))}
+    )
+    if not result.get("ok"):
+        return f"Permission was not granted: {result.get('detail')}"
+    return f"Telegram user {target} can now add devices."
+
+
+def dispatch(
+    name: str,
+    args: dict,
+    *,
+    k: int,
+    search,
+    opener,
+    state: dict,
+    actor_id: str | None = None,
+) -> str:
     if name == "list_catalog":
         return perform_list(str(args.get("form_factor") or ""), opener=opener, state=state)
     if name == "search_catalog":
         return perform_search(str(args.get("query") or ""), k=k, search=search, state=state)
     if name == "lookup_device":
         return perform_lookup(str(args.get("sku") or ""), opener=opener, state=state)
+    if name == "add_device":
+        return perform_add(args, actor_id=actor_id, opener=opener, state=state)
+    if name == "grant_add_devices":
+        return perform_grant(
+            str(args.get("actor_id") or ""),
+            granted_by=actor_id,
+            opener=opener,
+            state=state,
+        )
     if name == "record_handover":
         return perform_record(
             str(args.get("sku") or ""),
@@ -247,6 +311,7 @@ def gemini_reply(
     opener,
     generate=None,
     language: str | None = None,
+    actor_id: str | None = None,
 ) -> dict:
     key = os.environ.get("GEMINI_API_KEY")
     if not key and generate is None:
@@ -256,6 +321,33 @@ def gemini_reply(
         "tools": [
             {
                 "functionDeclarations": [
+                    {
+                        "name": "add_device",
+                        "description": "Add a new catalog device to the database. Call only when the user asks to add a device. sku and name are required. Use not in the public catalog for any field the user did not give.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "sku": {"type": "string"},
+                                "name": {"type": "string"},
+                                "manufacturer": {"type": "string"},
+                                "family": {"type": "string"},
+                                "form_factor": {"type": "string"},
+                                "band": {"type": "string"},
+                                "role": {"type": "string"},
+                                "notes": {"type": "string"},
+                            },
+                            "required": ["sku", "name"],
+                        },
+                    },
+                    {
+                        "name": "grant_add_devices",
+                        "description": "Let one Telegram user id add devices. Call only when an admin asks to grant that permission.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {"actor_id": {"type": "string"}},
+                            "required": ["actor_id"],
+                        },
+                    },
                     {
                         "name": "list_catalog",
                         "description": "List catalog devices. Optional form_factor filters the list, for example handheld, manpack, or vehicular.",
@@ -358,6 +450,7 @@ def gemini_reply(
                 search=search,
                 opener=opener,
                 state=state,
+                actor_id=actor_id,
             )
             response_parts.append(
                 {
@@ -383,16 +476,30 @@ def assistant_reply(
     opener=None,
     step=None,
     language: str | None = None,
+    actor_id: str | None = None,
 ) -> dict:
     import urllib.request
 
     live_opener = opener or urllib.request.urlopen
     if step is None:
         return gemini_reply(
-            message, k=k, search=search, opener=live_opener, language=language
+            message,
+            k=k,
+            search=search,
+            opener=live_opener,
+            language=language,
+            actor_id=actor_id,
         )
 
     def invoke(name: str, args: dict, state: dict) -> str:
-        return dispatch(name, args, k=k, search=search, opener=live_opener, state=state)
+        return dispatch(
+            name,
+            args,
+            k=k,
+            search=search,
+            opener=live_opener,
+            state=state,
+            actor_id=actor_id,
+        )
 
     return run_agent(message, step=step, invoke=invoke)
