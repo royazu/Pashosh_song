@@ -1,6 +1,6 @@
 """Tool-calling assistant for the catalog and the training ledger.
 
-The model chooses search_catalog, lookup_device, or record_handover.
+The model chooses list_catalog, search_catalog, lookup_device, or record_handover.
 Ledger counts are training figures, not real inventory.
 """
 
@@ -10,11 +10,12 @@ import json
 import os
 
 from app.chat import NOT_IN_CATALOG, ChatUnavailable, chat_model, passages_block
-from app.ledger import lookup_device, record_handover
+from app.ledger import list_catalog, lookup_device, record_handover
 from app.rag import search_pdfs
 
 AGENT_SYSTEM = """You are a training assistant for a public communications-equipment catalog.
 You decide which tool to call.
+Use list_catalog when the user asks which devices are in the catalog, or asks for a list by form factor.
 Use search_catalog for what a device is, its published band, role, or notes.
 Use lookup_device for the training on-hand count of one SKU such as ELB-ELYNX-PNR1000.
 If the user names a device but not its SKU, search_catalog first and read the SKU from the passage.
@@ -24,7 +25,16 @@ On-hand counts are a training ledger, not real inventory. Prices in the catalog 
 Never invent a band, price, quantity, or procedure.
 If a tool says a fact is missing, say it is not in the public catalog.
 When you use a search passage, cite the file and page.
-Reply in the language of the user, Hebrew or English."""
+Reply in the language of the user, Hebrew or English.
+You may use **double asterisks** for a short bold label. Do not use other Markdown."""
+
+
+def system_prompt(language: str | None) -> str:
+    if language == "he":
+        return AGENT_SYSTEM + "\nThe user chose Hebrew. Reply in Hebrew."
+    if language == "en":
+        return AGENT_SYSTEM + "\nThe user chose English. Reply in English."
+    return AGENT_SYSTEM
 
 
 def _whole_number(value: object) -> int:
@@ -47,6 +57,37 @@ def perform_search(query: str, *, k: int, search, state: dict) -> str:
     if not hits:
         return found.get("message") or NOT_IN_CATALOG
     return passages_block(query, hits)
+
+
+def perform_list(form_factor: str, *, opener, state: dict) -> str:
+    wanted = form_factor.strip() or None
+    result = list_catalog(wanted, opener=opener)
+    devices = result.get("body") if result.get("ok") else None
+    count = len(devices) if isinstance(devices, list) else 0
+    state["actions"].append(
+        {
+            "tool": "list_catalog",
+            "form_factor": wanted or "",
+            "count": count,
+            "ok": bool(result.get("ok")),
+        }
+    )
+    if not result.get("ok"):
+        return f"Catalog list failed: {result.get('detail')}"
+    if not isinstance(devices, list) or not devices:
+        if wanted:
+            return f"No catalog devices have form factor {wanted}."
+        return "The catalog list is empty."
+    lines = []
+    for device in devices:
+        lines.append(
+            f"{device.get('sku')} | {device.get('name')} | "
+            f"{device.get('form_factor')} | band: {device.get('band')}"
+        )
+    header = f"{len(lines)} catalog devices"
+    if wanted:
+        header = f"{len(lines)} catalog devices with form factor {wanted}"
+    return header + ":\n" + "\n".join(lines)
 
 
 def perform_lookup(sku: str, *, opener, state: dict) -> str:
@@ -99,6 +140,8 @@ def perform_record(
 
 
 def dispatch(name: str, args: dict, *, k: int, search, opener, state: dict) -> str:
+    if name == "list_catalog":
+        return perform_list(str(args.get("form_factor") or ""), opener=opener, state=state)
     if name == "search_catalog":
         return perform_search(str(args.get("query") or ""), k=k, search=search, state=state)
     if name == "lookup_device":
@@ -196,15 +239,31 @@ def _raw_text(content: dict) -> str:
     return "".join(pieces).strip()
 
 
-def gemini_reply(message: str, *, k: int, search, opener, generate=None) -> dict:
+def gemini_reply(
+    message: str,
+    *,
+    k: int,
+    search,
+    opener,
+    generate=None,
+    language: str | None = None,
+) -> dict:
     key = os.environ.get("GEMINI_API_KEY")
     if not key and generate is None:
         raise ChatUnavailable("GEMINI_API_KEY is not set.")
     body = {
-        "systemInstruction": {"parts": [{"text": AGENT_SYSTEM}]},
+        "systemInstruction": {"parts": [{"text": system_prompt(language)}]},
         "tools": [
             {
                 "functionDeclarations": [
+                    {
+                        "name": "list_catalog",
+                        "description": "List catalog devices. Optional form_factor filters the list, for example handheld, manpack, or vehicular.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {"form_factor": {"type": "string"}},
+                        },
+                    },
                     {
                         "name": "search_catalog",
                         "description": "Search the public PDF catalog for a device, band, role, or note.",
@@ -323,12 +382,15 @@ def assistant_reply(
     search=search_pdfs,
     opener=None,
     step=None,
+    language: str | None = None,
 ) -> dict:
     import urllib.request
 
     live_opener = opener or urllib.request.urlopen
     if step is None:
-        return gemini_reply(message, k=k, search=search, opener=live_opener)
+        return gemini_reply(
+            message, k=k, search=search, opener=live_opener, language=language
+        )
 
     def invoke(name: str, args: dict, state: dict) -> str:
         return dispatch(name, args, k=k, search=search, opener=live_opener, state=state)

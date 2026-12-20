@@ -41,7 +41,7 @@ services:
           "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')",
         ]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 5
 
   api:
@@ -70,7 +70,7 @@ services:
           "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')",
         ]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 5
 
   business-db:

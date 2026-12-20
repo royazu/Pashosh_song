@@ -1,43 +1,65 @@
 import unittest
 
-from app.telegram import WELCOME, handle_updates
+from app.telegram import LANGUAGE_PROMPT, READY, handle_updates, plain_text, telegram_html
 
 
 class TelegramUpdateTest(unittest.TestCase):
-    def test_start_does_not_call_the_assistant(self) -> None:
+    def test_start_asks_for_a_language_and_does_not_call_the_assistant(self) -> None:
         sent = []
 
-        def ask(text: str) -> dict:
+        def ask(text: str, language: str) -> dict:
             raise AssertionError(text)
 
         offset = handle_updates(
             [{"update_id": 4, "message": {"chat": {"id": 9}, "text": "/start"}}],
             ask=ask,
-            send=lambda chat_id, text: sent.append((chat_id, text)),
+            send=lambda chat_id, text, reply_markup=None: sent.append((chat_id, text, reply_markup)),
+            preferences={},
         )
         self.assertEqual(offset, 5)
-        self.assertEqual(sent, [(9, WELCOME)])
+        self.assertEqual(sent[0][0], 9)
+        self.assertEqual(sent[0][1], LANGUAGE_PROMPT)
+        self.assertEqual(sent[0][2]["inline_keyboard"][0][0]["callback_data"], "lang:en")
 
-    def test_text_is_sent_to_the_assistant_and_back(self) -> None:
+    def test_language_choice_is_remembered_for_the_next_question(self) -> None:
         sent = []
+        preferences = {}
 
-        def ask(text: str) -> dict:
+        def ask(text: str, language: str) -> dict:
             self.assertEqual(text, "How many are on hand?")
-            return {"answer": "Training on hand is 1."}
+            self.assertEqual(language, "en")
+            return {"answer": "Training on hand is **1**."}
 
         offset = handle_updates(
             [
-                {"update_id": 1, "message": {"chat": {"id": 3}}},
                 {
-                    "update_id": 2,
+                    "update_id": 1,
+                    "callback_query": {
+                        "id": "cb1",
+                        "data": "lang:en",
+                        "message": {"chat": {"id": 3}},
+                    },
+                },
+                {"update_id": 2, "message": {"chat": {"id": 3}}},
+                {
+                    "update_id": 3,
                     "message": {"chat": {"id": 3}, "text": "How many are on hand?"},
                 },
             ],
             ask=ask,
-            send=lambda chat_id, text: sent.append((chat_id, text)),
+            send=lambda chat_id, text, reply_markup=None: sent.append((chat_id, text)),
+            preferences=preferences,
         )
-        self.assertEqual(offset, 3)
-        self.assertEqual(sent, [(3, "Training on hand is 1.")])
+        self.assertEqual(offset, 4)
+        self.assertEqual(preferences[3], "en")
+        self.assertEqual(sent[0], (3, READY["en"]))
+        self.assertEqual(sent[1], (3, "Training on hand is **1**."))
+
+    def test_bold_markers_become_html_and_are_removed_from_plain_text(self) -> None:
+        self.assertEqual(telegram_html("on hand is **1**."), "on hand is <b>1</b>.")
+        self.assertEqual(telegram_html("a < b & c"), "a &lt; b &amp; c")
+        self.assertEqual(plain_text("on hand is **1**."), "on hand is 1.")
+        self.assertNotIn("**", telegram_html("broken ** marker"))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query
+from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
 from app.database import init_db, on_hand, record_movement
@@ -45,6 +46,15 @@ def device_out(db, device: Device) -> DeviceOut:
 
 @app.get("/health")
 def health() -> dict[str, str]:
+    db = session()
+    try:
+        db.execute(text("SELECT 1"))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Database is not reachable.") from exc
+    finally:
+        db.close()
     return {"status": "ok", "service": "business-db"}
 
 

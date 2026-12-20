@@ -47,6 +47,13 @@ def lookup_device(sku: str, *, opener=urllib.request.urlopen) -> dict:
     return request_json("GET", url, opener=opener)
 
 
+def list_catalog(form_factor: str | None = None, *, opener=urllib.request.urlopen) -> dict:
+    url = f"{business_db_url()}/v1/devices"
+    if form_factor:
+        url = f"{url}?form_factor={quote(form_factor, safe='')}"
+    return request_json("GET", url, opener=opener)
+
+
 def record_handover(
     sku: str,
     direction: str,

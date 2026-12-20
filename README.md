@@ -79,7 +79,9 @@ Ask the indexed catalog a question:
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/chat -ContentType "application/json" -Body (@{ message = "What band is published for the E-LynX PNR-1000?" } | ConvertTo-Json) | ConvertTo-Json -Depth 6
 ```
 
-`/v1/chat` asks Gemini to choose a tool: search the PDF catalog, read the training on-hand count, or record a receipt or issue. `CHAT_MODEL` defaults to `gemini-3.5-flash-lite`.
+`/v1/chat` asks Gemini to choose a tool: list the catalog, search the PDF catalog, read the training on-hand count, or record a receipt or issue. `CHAT_MODEL` defaults to `gemini-3.5-flash-lite`. Optional `language` is `he` or `en`.
+
+`GET /health` on the API returns 503 unless Chroma has the `comms-docs` collection, the training ledger answers, and Gemini accepts the API key.
 
 ```powershell
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/chat -ContentType "application/json" -Body (@{ message = "How many ELB-ELYNX-PNR1000 are on hand in the training ledger?" } | ConvertTo-Json) | ConvertTo-Json -Depth 6
@@ -91,7 +93,7 @@ The Telegram channel polls for messages and calls that same chat endpoint. It st
 docker compose up -d --build api channel
 ```
 
-Message the bot yourself first. It cannot start a chat.
+Message the bot yourself first. It cannot start a chat. `/start` asks for Hebrew or English, and later answers stay in that language until the next `/start`. Replies use Telegram HTML, so `**bold**` is shown as bold.
 
 `business-db` loads the 21 public catalog devices into Postgres. On-hand counts start at zero. A movement is a training receipt or issue, not a real stock figure.
 

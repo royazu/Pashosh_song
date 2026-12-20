@@ -22,6 +22,35 @@ class _Response:
 
 
 class AgentToolTest(unittest.TestCase):
+    def test_list_catalog_returns_sku_name_and_band(self) -> None:
+        def opener(request, timeout=10):
+            self.assertIn("/v1/devices", request.full_url)
+            self.assertIn("form_factor=handheld", request.full_url)
+            return _Response(
+                [
+                    {
+                        "sku": "ELB-ELYNX-PNR1000",
+                        "name": "E-LynX PNR-1000",
+                        "form_factor": "handheld",
+                        "band": "UHF 225–512 MHz",
+                    }
+                ]
+            )
+
+        state = {"citations": [], "actions": []}
+        text = dispatch(
+            "list_catalog",
+            {"form_factor": "handheld"},
+            k=4,
+            search=lambda *args, **kwargs: {},
+            opener=opener,
+            state=state,
+        )
+        self.assertIn("ELB-ELYNX-PNR1000", text)
+        self.assertIn("UHF 225–512 MHz", text)
+        self.assertEqual(state["actions"][0]["tool"], "list_catalog")
+        self.assertEqual(state["actions"][0]["count"], 1)
+
     def test_lookup_is_what_the_model_sees_before_it_answers(self) -> None:
         seen = []
 
