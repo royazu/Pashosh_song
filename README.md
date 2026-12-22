@@ -1,52 +1,75 @@
-# AI Business Assistant (Docker bootstrap)
+# AI Business Assistant
 
-Thin FastAPI health stubs and Compose wiring so `docker compose build` works. The LangChain agent, RAG ingest, and Telegram channel are **not** implemented in this slice.
+Training assistant for a public communications-equipment catalog. Telegram is the user channel. The API lets Gemini choose a tool. Catalog facts come from the indexed PDF. Device records, training counts, and add-device permissions live in Postgres.
 
-Local folder after install:
+Chat model: `gemini-3.5-flash-lite`. Embedding model: `gemini-embedding-001`.
+
+Local folder:
 
 `C:\Users\azoal\OneDrive - Technion\Desktop\ai-business-assistant`
 
-## Images
+## Architecture
 
-| Service | Image | Listens | Notes |
-| --- | --- | --- | --- |
-| `channel` | custom (`python:3.11-slim`) | `0.0.0.0:8080` | `httpx` only (plus FastAPI/uvicorn for `/health`). No LangChain. Host port **8081**. |
-| `api` | custom (`python:3.11-slim`) | `0.0.0.0:8080` | FastAPI health stub. Requirements already list LangChain, `chromadb` client, and `langchain-google-genai`. Host port **8080**. |
-| `business-db` | custom (`python:3.11-slim`) | `0.0.0.0:8080` | FastAPI + SQLAlchemy + psycopg. No LangChain. Host port **8082**. |
-| `ingest` | custom (`python:3.11-slim`) | CLI (exits) | Chroma client + text splitter + `google-genai`. No FastAPI. One-shot. |
-| `postgres` | `postgres:16-alpine` | 5432 | In-cluster / Compose volume. |
-| `chroma` | `chromadb/chroma` | 8000 | Official image. |
-| `ollama` | `ollama/ollama` | 11434 | Optional Compose profile `local-llm` only. |
-
-Internal DNS (Compose network): `channel` → `http://api:8080`, `api` → `http://chroma:8000` and `http://business-db:8080`, `business-db` → `postgres:5432`.
-
-## Install onto the Desktop (Windows PowerShell)
-
-From the folder that contains `install-to-desktop.ps1`:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install-to-desktop.ps1
+```
+Telegram user
+    -> channel
+        -> api
+            -> Gemini, for chat and tool choice
+            -> chroma, for PDF search
+            -> business-db
+                -> postgres
+ingest reads data/*.pdf and writes chroma
 ```
 
-The script writes this tree into the Desktop path above. It does **not** overwrite `devices.json` or `devices.sqlite` if those files already exist.
+| Service | Role | Host port |
+| --- | --- | --- |
+| `channel` | Telegram polling and replies | 8081 |
+| `api` | Search, chat, identify, and health | 8080 |
+| `business-db` | Catalog, training ledger, and operators | 8082 |
+| `postgres` | Devices, movements, and operators | 5432 |
+| `chroma` | PDF chunk vectors in collection `comms-docs` | 8000 |
+| `ingest` | One-shot PDF indexer | none |
+| `ollama` | Optional profile `local-llm`. Chat does not use it. | 11434 |
+
+Internal addresses: `channel` calls `http://api:8080`. `api` calls `http://chroma:8000` and `http://business-db:8080`. `business-db` calls `postgres:5432`.
+
+`/v1/chat` lets Gemini choose one of these tools:
+
+| Tool | What it does |
+| --- | --- |
+| `list_catalog` | Lists catalog devices, optionally by form factor |
+| `search_catalog` | Searches the indexed PDF |
+| `lookup_device` | Reads one SKU and its training on-hand count |
+| `record_handover` | Records a training receipt or issue |
+| `add_device` | Adds a device when the identified user may do so |
+| `grant_add_devices` | Lets an admin grant another Telegram user permission to add devices |
+
+On-hand counts are a training ledger, not real inventory. Prices in the catalog are not real. A device added through the bot is stored in Postgres. PDF search still reads only the indexed manual.
+
+## Images
+
+| Service | Image | Notes |
+| --- | --- | --- |
+| `channel` | custom (`python:3.11-slim`) | Telegram polling. No LangChain. |
+| `api` | custom (`python:3.11-slim`) | FastAPI, Chroma client, and Gemini. |
+| `business-db` | custom (`python:3.11-slim`) | FastAPI, SQLAlchemy, and psycopg. |
+| `ingest` | custom (`python:3.11-slim`) | PDF reader, text splitter, and Gemini embeddings. |
+| `postgres` | `postgres:16-alpine` | Compose volume `postgres-data`. |
+| `chroma` | `chromadb/chroma` | Compose volume `chroma-data`. |
 
 ## Run
 
-Requires Docker Desktop. In PowerShell:
+Requires Docker Desktop. Copy `.env.example` to `.env` and set `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, and `ADMIN_SECRET`. Do not commit `.env`.
 
 ```powershell
 cd "C:\Users\azoal\OneDrive - Technion\Desktop\ai-business-assistant"
-docker compose build
-docker compose up --build
+docker compose up -d --build
+docker compose run --rm ingest
 ```
 
-Optional local LLM container (not required; Gemini is the planned default):
+If Docker says a port is already allocated, another program is using 5432, 8000, 8080, 8081, or 8082. Stop that program, or change the host port in `docker-compose.yml`, then start the stack again.
 
-```powershell
-docker compose --profile local-llm up --build
-```
-
-Health checks (Windows):
+Health checks:
 
 ```powershell
 curl.exe http://127.0.0.1:8080/health
@@ -54,75 +77,41 @@ curl.exe http://127.0.0.1:8081/health
 curl.exe http://127.0.0.1:8082/health
 ```
 
-Interactive docs for the stubs: `http://127.0.0.1:8080/docs`, `http://127.0.0.1:8081/docs`, `http://127.0.0.1:8082/docs`.
+API `/health` returns 503 unless Chroma has `comms-docs`, the training ledger answers, and Gemini accepts the API key.
 
-`ingest` reads every `*.pdf` under `data/` (mounted at `/data`). Put catalog PDFs there, including `idf-technician-manual.pdf`. It chunks each page and, when `GEMINI_API_KEY` is set, embeds the chunks with Gemini `gemini-embedding-001` and upserts them into Chroma collection `comms-docs`. Without the key it still reads the PDFs, prints the chunk count, and does not write embeddings. `text-embedding-004` was shut down and returns 404; leave `EMBEDDING_MODEL` as `gemini-embedding-001`.
+## Use
 
-Copy `.env.example` to `.env` and set `GEMINI_API_KEY` before you expect search to return passages. Do not commit `.env`.
-
-On the PC, from the `ingest` folder, the same job is:
-
-```powershell
-$env:DATA_DIR = "..\data"
-python -m app.ingest
-```
-
-Re-run the container with:
-
-```powershell
-docker compose run --rm ingest
-```
-
-Ask the indexed catalog a question:
+Ask the catalog:
 
 ```powershell
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/chat -ContentType "application/json" -Body (@{ message = "What band is published for the E-LynX PNR-1000?" } | ConvertTo-Json) | ConvertTo-Json -Depth 6
 ```
 
-`/v1/chat` asks Gemini to choose a tool: list the catalog, search the PDF catalog, read the training on-hand count, record a receipt or issue, add a device, or grant permission to add devices. `CHAT_MODEL` defaults to `gemini-3.5-flash-lite`. Optional `language` is `he` or `en`.
+Telegram commands:
 
-`GET /health` on the API returns 503 unless Chroma has the `comms-docs` collection, the training ledger answers, and Gemini accepts the API key.
+- `/start` asks for Hebrew or English.
+- `/whoami` shows the Telegram user id.
+- `/identify admin` followed by `ADMIN_SECRET` marks that user as admin. The secret is not sent to Gemini.
 
-```powershell
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/chat -ContentType "application/json" -Body (@{ message = "How many ELB-ELYNX-PNR1000 are on hand in the training ledger?" } | ConvertTo-Json) | ConvertTo-Json -Depth 6
-```
+After identify, an admin can ask the bot to add a device or to grant another Telegram user id permission to add devices.
 
-The Telegram channel polls for messages and calls that same chat endpoint. It stays idle until `TELEGRAM_BOT_TOKEN` is set in `.env`. Create the bot with @BotFather, put the token only in `.env`, then:
-
-```powershell
-docker compose up -d --build api channel
-```
-
-Message the bot yourself first. It cannot start a chat. `/start` asks for Hebrew or English, and later answers stay in that language until the next `/start`. Replies use Telegram HTML, so `**bold**` is shown as bold.
-
-To add a device, set `ADMIN_SECRET` in `.env`, rebuild, then send `/identify admin` and that secret. The secret is checked by the ledger and is not sent to Gemini. After that, ask the bot to add a device. An admin can grant another Telegram user id permission to add devices. `/whoami` shows your Telegram user id. A device added this way is stored in the database. PDF search still reads the indexed manual.
-
-`business-db` loads the 21 public catalog devices into Postgres. On-hand counts start at zero. A movement is a training receipt or issue, not a real stock figure.
-
-```powershell
-docker compose up -d --build business-db
-Invoke-RestMethod http://127.0.0.1:8082/v1/devices/ELB-ELYNX-PNR1000 | ConvertTo-Json -Depth 6
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8082/v1/movements -ContentType "application/json" -Body (@{ sku = "ELB-ELYNX-PNR1000"; direction = "received"; quantity = 1; person = "training desk"; note = "dummy receipt" } | ConvertTo-Json) | ConvertTo-Json
-```
-
-Stop:
-
-```powershell
-docker compose down
-```
+If the API returns 404, 403, 500, 503, or another error, or if the API port cannot be reached, the Telegram bot replies with a short error instead of staying silent.
 
 ## Layout
 
 ```
   docker-compose.yml
   .env.example
-  .dockerignore
   README.md
   data/          # PDF files the RAG indexer reads
-  channel/
-  api/
-  business-db/
-  ingest/
+  channel/       # Telegram polling
+  api/           # Search, chat, and identify
+  business-db/   # Catalog, ledger, and permissions
+  ingest/        # PDF indexer
 ```
 
-One Dockerfile per custom service. Dependencies stay in that service’s `requirements.txt` — LangChain is not installed in `channel` or `business-db`.
+## Stop
+
+```powershell
+docker compose down
+```

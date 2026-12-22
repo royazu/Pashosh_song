@@ -1,6 +1,7 @@
 """Tool-calling assistant for the catalog and the training ledger.
 
-The model chooses list_catalog, search_catalog, lookup_device, or record_handover.
+The model chooses list_catalog, search_catalog, lookup_device, record_handover,
+add_device, or grant_add_devices.
 Ledger counts are training figures, not real inventory.
 """
 
@@ -223,6 +224,32 @@ def dispatch(
     return f"Unknown tool {name}."
 
 
+def run_tool(
+    name: str,
+    args: dict,
+    *,
+    k: int,
+    search,
+    opener,
+    state: dict,
+    actor_id: str | None = None,
+) -> str:
+    """Run one tool and turn a crash into a short result for the model."""
+    try:
+        return dispatch(
+            name,
+            args,
+            k=k,
+            search=search,
+            opener=opener,
+            state=state,
+            actor_id=actor_id,
+        )
+    except Exception:
+        state["actions"].append({"tool": name, "ok": False})
+        return "The tool failed. Ask the user to try again."
+
+
 def run_agent(message: str, *, step, invoke) -> dict:
     history: list[dict] = [{"role": "user", "content": message}]
     state = {"citations": [], "actions": []}
@@ -247,7 +274,11 @@ def run_agent(message: str, *, step, invoke) -> dict:
         if decision.get("message") is not None:
             history.append({"role": "assistant", "message": decision["message"]})
         for call in calls:
-            result = invoke(call["name"], call.get("args") or {}, state)
+            try:
+                result = invoke(call["name"], call.get("args") or {}, state)
+            except Exception:
+                result = "The tool failed. Ask the user to try again."
+                state["actions"].append({"tool": call["name"], "ok": False})
             history.append(
                 {
                     "role": "tool",
@@ -443,7 +474,7 @@ def gemini_reply(
         for part in calls:
             call = part["functionCall"]
             raw_name = str(call.get("name") or "")
-            result_text = dispatch(
+            result_text = run_tool(
                 _call_name(raw_name),
                 call.get("args") or {},
                 k=k,
@@ -492,7 +523,7 @@ def assistant_reply(
         )
 
     def invoke(name: str, args: dict, state: dict) -> str:
-        return dispatch(
+        return run_tool(
             name,
             args,
             k=k,

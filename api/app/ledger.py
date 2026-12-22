@@ -39,6 +39,8 @@ def request_json(
         except json.JSONDecodeError:
             pass
         return {"ok": False, "status": exc.code, "detail": detail}
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return {"ok": False, "status": 503, "detail": "The training ledger port is not reachable."}
     return {"ok": True, "body": json.loads(raw) if raw else {}}
 
 

@@ -231,6 +231,22 @@ class AgentToolTest(unittest.TestCase):
             "skip_thought_signature_validator",
         )
 
+    def test_unreachable_ledger_port_is_returned_to_the_model(self) -> None:
+        def opener(request, timeout=10):
+            raise urllib.error.URLError("connection refused")
+
+        result = record_handover(
+            "ELB-ELYNX-PNR1000",
+            "issued",
+            1,
+            "trainee",
+            None,
+            opener=opener,
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], 503)
+        self.assertIn("port is not reachable", result["detail"])
+
     def test_ledger_error_is_returned_to_the_model(self) -> None:
         def opener(request, timeout=10):
             raise urllib.error.HTTPError(

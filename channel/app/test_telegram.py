@@ -1,4 +1,5 @@
 import unittest
+import urllib.error
 
 from app.telegram import LANGUAGE_PROMPT, READY, handle_updates, plain_text, telegram_html
 
@@ -90,6 +91,30 @@ class TelegramUpdateTest(unittest.TestCase):
         self.assertEqual(seen, [("44", "training-secret")])
         self.assertIn("identified as admin", sent[0])
         self.assertNotIn("training-secret", sent[0])
+
+    def test_api_status_and_unreachable_port_are_answered(self) -> None:
+        sent = []
+
+        def ask_500(text: str, language: str, actor_id: str) -> dict:
+            raise urllib.error.HTTPError("http://api:8080/v1/chat", 500, "error", hdrs=None, fp=None)
+
+        def ask_port(text: str, language: str, actor_id: str) -> dict:
+            raise urllib.error.URLError("connection refused")
+
+        handle_updates(
+            [{"update_id": 1, "message": {"chat": {"id": 5}, "from": {"id": 5}, "text": "hello"}}],
+            ask=ask_500,
+            send=lambda chat_id, text, reply_markup=None: sent.append(text),
+            preferences={5: "en"},
+        )
+        handle_updates(
+            [{"update_id": 2, "message": {"chat": {"id": 5}, "from": {"id": 5}, "text": "hello"}}],
+            ask=ask_port,
+            send=lambda chat_id, text, reply_markup=None: sent.append(text),
+            preferences={5: "en"},
+        )
+        self.assertEqual(sent[0], "The assistant failed with a server error.")
+        self.assertIn("port is not responding", sent[1])
 
     def test_bold_markers_become_html_and_are_removed_from_plain_text(self) -> None:
         self.assertEqual(telegram_html("on hand is **1**."), "on hand is <b>1</b>.")

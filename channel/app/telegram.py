@@ -51,6 +51,28 @@ IDENTIFY_USAGE = {
     "en": "Send /identify admin and the admin secret. The secret is not sent to the assistant.",
     "he": "שלחו /identify admin ואת סוד המנהל. הסוד לא נשלח לעוזר.",
 }
+API_ERROR = {
+    "en": {
+        403: "That action is not allowed.",
+        404: "The assistant could not find that record.",
+        500: "The assistant failed with a server error.",
+        503: "The assistant is unavailable right now.",
+    },
+    "he": {
+        403: "הפעולה אינה מורשית.",
+        404: "העוזר לא מצא את הרשומה.",
+        500: "העוזר נכשל בשגיאת שרת.",
+        503: "העוזר אינו זמין כרגע.",
+    },
+}
+PORT_ERROR = {
+    "en": "The assistant could not be reached. A required service port is not responding.",
+    "he": "לא ניתן להגיע לעוזר. פורט של שירות נדרש אינו מגיב.",
+}
+OTHER_API_ERROR = {
+    "en": "The assistant failed with an error.",
+    "he": "העוזר נכשל בשגיאה.",
+}
 
 _BOLD = re.compile(r"\*\*(.+?)\*\*", re.DOTALL)
 
@@ -89,6 +111,15 @@ def chosen_language(text: str) -> str | None:
     if folded in {"hebrew", "he", "עברית"}:
         return "he"
     return None
+
+
+def api_error_message(exc: Exception, language: str) -> str:
+    if isinstance(exc, urllib.error.HTTPError):
+        known = API_ERROR.get(language) or API_ERROR["en"]
+        return known.get(exc.code) or OTHER_API_ERROR.get(language) or OTHER_API_ERROR["en"]
+    if isinstance(exc, (urllib.error.URLError, TimeoutError, OSError)):
+        return PORT_ERROR.get(language) or PORT_ERROR["en"]
+    return OTHER_API_ERROR.get(language) or OTHER_API_ERROR["en"]
 
 
 def _identify_secret(text: str) -> str:
@@ -148,12 +179,22 @@ def handle_updates(
                 continue
             try:
                 identify(actor_id, secret)
-            except Exception:
-                send(chat_id, IDENTIFY_FAILED[language])
+            except urllib.error.HTTPError as exc:
+                if exc.code == 403:
+                    send(chat_id, IDENTIFY_FAILED[language])
+                else:
+                    send(chat_id, api_error_message(exc, language))
+                continue
+            except Exception as exc:
+                send(chat_id, api_error_message(exc, language))
                 continue
             send(chat_id, IDENTIFIED[language])
             continue
-        reply = ask(text, language, actor_id)
+        try:
+            reply = ask(text, language, actor_id)
+        except Exception as exc:
+            send(chat_id, api_error_message(exc, language))
+            continue
         answer = str(reply.get("answer") or NO_ANSWER[language])
         send(chat_id, answer[:4000])
     return offset
