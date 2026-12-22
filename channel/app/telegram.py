@@ -129,6 +129,16 @@ def _identify_secret(text: str) -> str:
     return parts[2].strip()
 
 
+HISTORY_LIMIT = 16
+
+
+def remember_turn(histories: dict, chat_id, user_text: str, answer: str) -> None:
+    turns = list(histories.get(chat_id) or [])
+    turns.append({"role": "user", "content": user_text})
+    turns.append({"role": "assistant", "content": answer})
+    histories[chat_id] = turns[-HISTORY_LIMIT:]
+
+
 def handle_updates(
     updates: list[dict],
     *,
@@ -137,9 +147,11 @@ def handle_updates(
     preferences: dict,
     answer_callback=None,
     identify=None,
+    histories: dict | None = None,
 ) -> int | None:
     offset = None
     identify = identify or _identify_api
+    histories = histories if histories is not None else {}
     for update in updates:
         offset = int(update["update_id"]) + 1
         callback = update.get("callback_query")
@@ -154,6 +166,7 @@ def handle_updates(
             continue
         if text.startswith("/start"):
             preferences.pop(chat_id, None)
+            histories.pop(chat_id, None)
             send(chat_id, LANGUAGE_PROMPT, LANGUAGE_BUTTONS)
             continue
         language = chosen_language(text)
@@ -190,12 +203,14 @@ def handle_updates(
                 continue
             send(chat_id, IDENTIFIED[language])
             continue
+        history = list(histories.get(chat_id) or [])
         try:
-            reply = ask(text, language, actor_id)
+            reply = ask(text, language, actor_id, history)
         except Exception as exc:
             send(chat_id, api_error_message(exc, language))
             continue
         answer = str(reply.get("answer") or NO_ANSWER[language])
+        remember_turn(histories, chat_id, text, answer)
         send(chat_id, answer[:4000])
     return offset
 
@@ -221,6 +236,7 @@ def poll_forever(stop, *, ask=None, send=None, fetch=None) -> None:
     announced = False
     offset = None
     preferences: dict = {}
+    histories: dict = {}
     while not stop.is_set():
         token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
         if not token:
@@ -237,6 +253,7 @@ def poll_forever(stop, *, ask=None, send=None, fetch=None) -> None:
                 ask=ask or _ask_api,
                 send=send or (lambda chat_id, text, reply_markup=None: _send(token, chat_id, text, reply_markup)),
                 preferences=preferences,
+                histories=histories,
                 answer_callback=lambda callback_id: _answer_callback(token, callback_id),
             )
             if next_offset is not None:
@@ -258,11 +275,16 @@ def _fetch(token: str, offset: int | None) -> list[dict]:
     return list(body.get("result") or [])
 
 
-def _ask_api(text: str, language: str, actor_id: str) -> dict:
+def _ask_api(text: str, language: str, actor_id: str, history: list | None = None) -> dict:
     base = os.environ.get("API_URL", "http://api:8080").rstrip("/")
     return post_json(
         f"{base}/v1/chat",
-        {"message": text, "language": language, "actor_id": actor_id},
+        {
+            "message": text,
+            "language": language,
+            "actor_id": actor_id,
+            "history": history or [],
+        },
         timeout=60,
     )
 

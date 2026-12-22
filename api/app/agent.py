@@ -21,12 +21,16 @@ Use search_catalog for what a device is, its published band, role, or notes.
 Use lookup_device for the training on-hand count of one SKU such as ELB-ELYNX-PNR1000.
 If the user names a device but not its SKU, search_catalog first and read the SKU from the passage.
 Use add_device only when the identified user asks to add a new catalog device. The caller identity is already known. Do not ask the user to prove they are admin.
+A new device needs sku, name, manufacturer, family, form_factor, band, role, idf_use, sources, and notes.
+idf_use is vendor_marketed, reported, or confirmed_press. sources is one or more public URLs.
+If the user wants to add a device and any of those fields is missing, ask for the missing fields. Do not invent them, and do not call add_device until every field is present.
+When add_device reports missing fields, ask the user for those fields.
 Use grant_add_devices only when an admin asks to let another Telegram user id add devices.
 Use record_handover only when the user asks to receive or issue a device.
 direction is received or issued. person is the name they gave, or "training desk" if they gave none.
 On-hand counts are a training ledger, not real inventory. Prices in the catalog are not real.
 Never invent a band, price, quantity, or procedure.
-If a tool says a fact is missing, say it is not in the public catalog.
+If a search or lookup says a fact is missing, say it is not in the public catalog.
 When you use a search passage, cite the file and page.
 Reply in the language of the user, Hebrew or English.
 You may use **double asterisks** for a short bold label. Do not use other Markdown."""
@@ -142,24 +146,64 @@ def perform_record(
     )
 
 
+ADD_FIELDS = (
+    "sku",
+    "name",
+    "manufacturer",
+    "family",
+    "form_factor",
+    "band",
+    "role",
+    "idf_use",
+    "notes",
+)
+
+
+def _sources(value: object) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        parts = [part.strip() for part in value.replace("\n", ",").split(",")]
+        return [part for part in parts if part]
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item).strip()]
+    return []
+
+
+def missing_add_fields(args: dict) -> list[str]:
+    missing = [name for name in ADD_FIELDS if not str(args.get(name) or "").strip()]
+    if not _sources(args.get("sources")):
+        missing.append("sources")
+    return missing
+
+
 def perform_add(args: dict, *, actor_id: str | None, opener, state: dict) -> str:
     sku = str(args.get("sku") or "").strip()
     if not actor_id:
         state["actions"].append({"tool": "add_device", "sku": sku, "ok": False})
         return "Identify first. Send /identify admin and the admin secret."
-    if not sku or not str(args.get("name") or "").strip():
-        state["actions"].append({"tool": "add_device", "sku": sku, "ok": False})
-        return "A new device needs a SKU and a name."
+    missing = missing_add_fields(args)
+    if missing:
+        state["actions"].append(
+            {"tool": "add_device", "sku": sku, "ok": False, "missing": missing}
+        )
+        return (
+            "The device was not added. Ask the user for these missing fields: "
+            + ", ".join(missing)
+            + ". Do not invent values."
+        )
     fields = {
         "actor_id": actor_id,
         "sku": sku,
         "name": str(args.get("name") or "").strip(),
-        "manufacturer": args.get("manufacturer"),
-        "family": args.get("family"),
-        "form_factor": args.get("form_factor"),
-        "band": args.get("band"),
-        "role": args.get("role"),
-        "notes": args.get("notes"),
+        "manufacturer": str(args.get("manufacturer") or "").strip(),
+        "family": str(args.get("family") or "").strip(),
+        "form_factor": str(args.get("form_factor") or "").strip(),
+        "band": str(args.get("band") or "").strip(),
+        "role": str(args.get("role") or "").strip(),
+        "idf_use": str(args.get("idf_use") or "").strip(),
+        "notes": str(args.get("notes") or "").strip(),
+        "sources": _sources(args.get("sources")),
     }
     result = add_device(fields, opener=opener)
     state["actions"].append({"tool": "add_device", "sku": sku, "ok": bool(result.get("ok"))})
@@ -167,8 +211,8 @@ def perform_add(args: dict, *, actor_id: str | None, opener, state: dict) -> str
         return f"Device was not added: {result.get('detail')}"
     body = result["body"]
     return (
-        f"Added {body['sku']} {body['name']} to the catalog database. "
-        "PDF search still reads the indexed manual, so this new device is in the database list, not in the PDF."
+        f"Added {body['sku']} {body['name']} to the inventory JSON list. "
+        "PDF search still reads the indexed manual, so this new device is in the JSON catalog, not in the PDF."
     )
 
 
@@ -250,8 +294,9 @@ def run_tool(
         return "The tool failed. Ask the user to try again."
 
 
-def run_agent(message: str, *, step, invoke) -> dict:
-    history: list[dict] = [{"role": "user", "content": message}]
+def run_agent(message: str, *, step, invoke, history: list[dict] | None = None) -> dict:
+    history = [dict(turn) for turn in history or []]
+    history.append({"role": "user", "content": message})
     state = {"citations": [], "actions": []}
     for _ in range(5):
         decision = step(history)
@@ -343,6 +388,7 @@ def gemini_reply(
     generate=None,
     language: str | None = None,
     actor_id: str | None = None,
+    history: list[dict] | None = None,
 ) -> dict:
     key = os.environ.get("GEMINI_API_KEY")
     if not key and generate is None:
@@ -354,7 +400,7 @@ def gemini_reply(
                 "functionDeclarations": [
                     {
                         "name": "add_device",
-                        "description": "Add a new catalog device to the database. Call only when the user asks to add a device. sku and name are required. Use not in the public catalog for any field the user did not give.",
+                        "description": "Add a new catalog device to the inventory JSON list. Call only when the user asks to add a device and every field is known. If a field is missing, do not call this tool; ask the user for it.",
                         "parameters": {
                             "type": "object",
                             "properties": {
@@ -365,9 +411,25 @@ def gemini_reply(
                                 "form_factor": {"type": "string"},
                                 "band": {"type": "string"},
                                 "role": {"type": "string"},
+                                "idf_use": {"type": "string"},
                                 "notes": {"type": "string"},
+                                "sources": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                },
                             },
-                            "required": ["sku", "name"],
+                            "required": [
+                                "sku",
+                                "name",
+                                "manufacturer",
+                                "family",
+                                "form_factor",
+                                "band",
+                                "role",
+                                "idf_use",
+                                "notes",
+                                "sources",
+                            ],
                         },
                     },
                     {
@@ -453,7 +515,13 @@ def gemini_reply(
 
     generate = generate or live_generate
     state = {"citations": [], "actions": []}
-    contents: list = [{"role": "user", "parts": [{"text": message}]}]
+    contents: list = []
+    for turn in history or []:
+        role = "model" if turn.get("role") == "assistant" else "user"
+        text = str(turn.get("content") or "").strip()
+        if text:
+            contents.append({"role": role, "parts": [{"text": text}]})
+    contents.append({"role": "user", "parts": [{"text": message}]})
     for _ in range(5):
         try:
             payload = generate(contents)
@@ -508,6 +576,7 @@ def assistant_reply(
     step=None,
     language: str | None = None,
     actor_id: str | None = None,
+    history: list[dict] | None = None,
 ) -> dict:
     import urllib.request
 
@@ -520,6 +589,7 @@ def assistant_reply(
             opener=live_opener,
             language=language,
             actor_id=actor_id,
+            history=history,
         )
 
     def invoke(name: str, args: dict, state: dict) -> str:
@@ -533,4 +603,4 @@ def assistant_reply(
             actor_id=actor_id,
         )
 
-    return run_agent(message, step=step, invoke=invoke)
+    return run_agent(message, step=step, invoke=invoke, history=history)

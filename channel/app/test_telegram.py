@@ -8,7 +8,7 @@ class TelegramUpdateTest(unittest.TestCase):
     def test_start_asks_for_a_language_and_does_not_call_the_assistant(self) -> None:
         sent = []
 
-        def ask(text: str, language: str, actor_id: str) -> dict:
+        def ask(text: str, language: str, actor_id: str, history: list | None = None) -> dict:
             raise AssertionError(text)
 
         offset = handle_updates(
@@ -26,10 +26,11 @@ class TelegramUpdateTest(unittest.TestCase):
         sent = []
         preferences = {}
 
-        def ask(text: str, language: str, actor_id: str) -> dict:
+        def ask(text: str, language: str, actor_id: str, history: list | None = None) -> dict:
             self.assertEqual(text, "How many are on hand?")
             self.assertEqual(language, "en")
             self.assertEqual(actor_id, "3")
+            self.assertEqual(history, [])
             return {"answer": "Training on hand is **1**."}
 
         offset = handle_updates(
@@ -65,7 +66,7 @@ class TelegramUpdateTest(unittest.TestCase):
         sent = []
         seen = []
 
-        def ask(text: str, language: str, actor_id: str) -> dict:
+        def ask(text: str, language: str, actor_id: str, history: list | None = None) -> dict:
             raise AssertionError(text)
 
         def identify(actor_id: str, secret: str) -> dict:
@@ -95,10 +96,10 @@ class TelegramUpdateTest(unittest.TestCase):
     def test_api_status_and_unreachable_port_are_answered(self) -> None:
         sent = []
 
-        def ask_500(text: str, language: str, actor_id: str) -> dict:
+        def ask_500(text: str, language: str, actor_id: str, history: list | None = None) -> dict:
             raise urllib.error.HTTPError("http://api:8080/v1/chat", 500, "error", hdrs=None, fp=None)
 
-        def ask_port(text: str, language: str, actor_id: str) -> dict:
+        def ask_port(text: str, language: str, actor_id: str, history: list | None = None) -> dict:
             raise urllib.error.URLError("connection refused")
 
         handle_updates(
@@ -121,6 +122,57 @@ class TelegramUpdateTest(unittest.TestCase):
         self.assertEqual(telegram_html("a < b & c"), "a &lt; b &amp; c")
         self.assertEqual(plain_text("on hand is **1**."), "on hand is 1.")
         self.assertNotIn("**", telegram_html("broken ** marker"))
+
+    def test_follow_up_includes_the_previous_turn(self) -> None:
+        seen = []
+        histories = {}
+
+        def ask(text: str, language: str, actor_id: str, history: list | None = None) -> dict:
+            seen.append((text, list(history or [])))
+            if text == "I want to add a device":
+                return {"answer": "What is the SKU?"}
+            return {"answer": "What is the name?"}
+
+        handle_updates(
+            [
+                {
+                    "update_id": 1,
+                    "message": {
+                        "chat": {"id": 7},
+                        "from": {"id": 7},
+                        "text": "I want to add a device",
+                    },
+                }
+            ],
+            ask=ask,
+            send=lambda chat_id, text, reply_markup=None: None,
+            preferences={7: "en"},
+            histories=histories,
+        )
+        handle_updates(
+            [
+                {
+                    "update_id": 2,
+                    "message": {
+                        "chat": {"id": 7},
+                        "from": {"id": 7},
+                        "text": "TRAIN-RADIO-1",
+                    },
+                }
+            ],
+            ask=ask,
+            send=lambda chat_id, text, reply_markup=None: None,
+            preferences={7: "en"},
+            histories=histories,
+        )
+        self.assertEqual(seen[0][1], [])
+        self.assertEqual(
+            seen[1][1],
+            [
+                {"role": "user", "content": "I want to add a device"},
+                {"role": "assistant", "content": "What is the SKU?"},
+            ],
+        )
 
 
 if __name__ == "__main__":

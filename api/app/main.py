@@ -17,11 +17,17 @@ class SearchRequest(BaseModel):
     k: int = Field(default=4, ge=1, le=8)
 
 
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
     k: int = Field(default=4, ge=1, le=8)
     language: Literal["he", "en"] | None = None
     actor_id: str | None = Field(default=None, max_length=64)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=20)
 
 
 class IdentifyRequest(BaseModel):
@@ -63,6 +69,7 @@ def chat(body: ChatRequest) -> dict:
             k=body.k,
             language=body.language,
             actor_id=body.actor_id,
+            history=[turn.model_dump() for turn in body.history],
         )
     except MissingApiKey as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

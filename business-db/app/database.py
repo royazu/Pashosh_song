@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -16,6 +17,19 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.models import Base, Device, Movement, Operator
 
 CATALOG_PATH = Path(__file__).with_name("devices.json")
+CATALOG_LOCK = threading.Lock()
+REQUIRED_DEVICE_FIELDS = (
+    "sku",
+    "name",
+    "manufacturer",
+    "family",
+    "form_factor",
+    "band",
+    "role",
+    "idf_use",
+    "notes",
+)
+IDF_USE_VALUES = {"vendor_marketed", "reported", "confirmed_press"}
 
 
 def database_url() -> str:
@@ -52,8 +66,44 @@ def init_db(url: str | None = None, *, retries: int = 10):
     return engine
 
 
+def catalog_path() -> Path:
+    override = os.environ.get("DEVICES_JSON", "").strip()
+    return Path(override) if override else CATALOG_PATH
+
+
+def load_catalog() -> list[dict]:
+    return json.loads(catalog_path().read_text(encoding="utf-8"))
+
+
+def write_catalog(catalog: list[dict]) -> None:
+    path = catalog_path()
+    payload = json.dumps(catalog, ensure_ascii=False, indent=2) + "\n"
+    path.write_text(payload, encoding="utf-8")
+
+
+def normalize_sources(value: object) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        parts = [part.strip() for part in value.replace("\n", ",").split(",")]
+        return [part for part in parts if part]
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item).strip()]
+    return []
+
+
+def missing_device_fields(fields: dict) -> list[str]:
+    missing = []
+    for name in REQUIRED_DEVICE_FIELDS:
+        if not str(fields.get(name) or "").strip():
+            missing.append(name)
+    if not normalize_sources(fields.get("sources")):
+        missing.append("sources")
+    return missing
+
+
 def seed_devices(session: Session) -> int:
-    catalog = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+    catalog = load_catalog()
     written = 0
     for row in catalog:
         device = session.get(Device, row["sku"])
@@ -126,25 +176,40 @@ def add_device(session: Session, *, actor_id: str, fields: dict) -> Device:
     operator = session.get(Operator, actor_id)
     if operator is None or not operator.can_add_devices:
         raise PermissionError("This user cannot add devices.")
+    missing = missing_device_fields(fields)
+    if missing:
+        raise ValueError("Missing device fields: " + ", ".join(missing) + ".")
     sku = str(fields["sku"]).strip()
-    if session.get(Device, sku) is not None:
-        raise ValueError(f"Catalog device {sku} already exists.")
-    device = Device(
-        sku=sku,
-        name=str(fields.get("name") or "").strip() or MISSING,
-        manufacturer=str(fields.get("manufacturer") or "").strip() or MISSING,
-        family=str(fields.get("family") or "").strip() or MISSING,
-        form_factor=str(fields.get("form_factor") or "").strip() or MISSING,
-        band=str(fields.get("band") or "").strip() or MISSING,
-        role=str(fields.get("role") or "").strip() or MISSING,
-        idf_use=str(fields.get("idf_use") or "").strip() or MISSING,
-        notes=str(fields.get("notes") or "").strip() or MISSING,
-        sources=list(fields.get("sources") or []),
-    )
-    session.add(device)
-    session.commit()
-    session.refresh(device)
-    return device
+    idf_use = str(fields["idf_use"]).strip()
+    if idf_use not in IDF_USE_VALUES:
+        raise ValueError(
+            "idf_use must be vendor_marketed, reported, or confirmed_press."
+        )
+    row = {
+        "sku": sku,
+        "name": str(fields["name"]).strip(),
+        "manufacturer": str(fields["manufacturer"]).strip(),
+        "family": str(fields["family"]).strip(),
+        "form_factor": str(fields["form_factor"]).strip(),
+        "band": str(fields["band"]).strip(),
+        "role": str(fields["role"]).strip(),
+        "idf_use": idf_use,
+        "sources": normalize_sources(fields.get("sources")),
+        "notes": str(fields["notes"]).strip(),
+    }
+    with CATALOG_LOCK:
+        if session.get(Device, sku) is not None:
+            raise ValueError(f"Catalog device {sku} already exists.")
+        catalog = load_catalog()
+        if any(str(item.get("sku") or "") == sku for item in catalog):
+            raise ValueError(f"Catalog device {sku} already exists.")
+        catalog.append(row)
+        write_catalog(catalog)
+        device = Device(**row)
+        session.add(device)
+        session.commit()
+        session.refresh(device)
+        return device
 
 
 def record_movement(

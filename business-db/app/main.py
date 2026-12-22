@@ -128,7 +128,9 @@ def create_device(body: DeviceIn) -> DeviceOut:
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        detail = str(exc)
+        status = 409 if "already exists" in detail else 400
+        raise HTTPException(status_code=status, detail=detail) from exc
     finally:
         db.close()
 

@@ -80,6 +80,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://assistant:assistant@postgres:5432/furniture
       ADMIN_SECRET: ${ADMIN_SECRET:-}
+    volumes:
+      - ./business-db/app/devices.json:/app/app/devices.json
     ports:
       - "8082:8080"
     depends_on:

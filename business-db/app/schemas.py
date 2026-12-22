@@ -25,14 +25,14 @@ class DeviceIn(BaseModel):
     actor_id: str = Field(min_length=1, max_length=64)
     sku: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=200)
-    manufacturer: str | None = None
-    family: str | None = None
-    form_factor: str | None = None
-    band: str | None = None
-    role: str | None = None
-    idf_use: str | None = None
-    notes: str | None = None
-    sources: list[str] | None = None
+    manufacturer: str = Field(min_length=1, max_length=200)
+    family: str = Field(min_length=1, max_length=120)
+    form_factor: str = Field(min_length=1, max_length=40)
+    band: str = Field(min_length=1, max_length=160)
+    role: str = Field(min_length=1)
+    idf_use: str = Field(min_length=1, max_length=40)
+    notes: str = Field(min_length=1)
+    sources: list[str] = Field(min_length=1)
 
 
 class DeviceOut(BaseModel):

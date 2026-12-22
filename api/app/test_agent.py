@@ -35,6 +35,62 @@ class AgentToolTest(unittest.TestCase):
         self.assertIn("Identify first", text)
         self.assertFalse(state["actions"][0]["ok"])
 
+    def test_add_device_asks_for_missing_fields(self) -> None:
+        state = {"citations": [], "actions": []}
+        text = dispatch(
+            "add_device",
+            {"sku": "TRAIN-RADIO-1", "name": "Training radio"},
+            k=4,
+            search=lambda *args, **kwargs: {},
+            opener=None,
+            state=state,
+            actor_id="44",
+        )
+        self.assertIn("missing fields", text)
+        self.assertIn("manufacturer", text)
+        self.assertIn("sources", text)
+        self.assertFalse(state["actions"][0]["ok"])
+
+    def test_complete_add_device_posts_every_field(self) -> None:
+        captured = {}
+
+        def opener(request, timeout=10):
+            captured["body"] = json.loads(request.data.decode())
+            return _Response(
+                {
+                    "sku": "TRAIN-RADIO-1",
+                    "name": "Training radio",
+                    "band": "VHF",
+                    "on_hand": 0,
+                }
+            )
+
+        state = {"citations": [], "actions": []}
+        text = dispatch(
+            "add_device",
+            {
+                "sku": "TRAIN-RADIO-1",
+                "name": "Training radio",
+                "manufacturer": "Training works",
+                "family": "Train",
+                "form_factor": "handheld",
+                "band": "VHF",
+                "role": "Classroom radio",
+                "idf_use": "reported",
+                "notes": "Training record only.",
+                "sources": ["https://example.com/radio"],
+            },
+            k=4,
+            search=lambda *args, **kwargs: {},
+            opener=opener,
+            state=state,
+            actor_id="44",
+        )
+        self.assertEqual(captured["body"]["sku"], "TRAIN-RADIO-1")
+        self.assertEqual(captured["body"]["sources"], ["https://example.com/radio"])
+        self.assertIn("inventory JSON list", text)
+        self.assertTrue(state["actions"][0]["ok"])
+
     def test_list_catalog_returns_sku_name_and_band(self) -> None:
         def opener(request, timeout=10):
             self.assertIn("/v1/devices", request.full_url)
