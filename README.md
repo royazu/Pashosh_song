@@ -59,13 +59,15 @@ On-hand counts are a training ledger, not real inventory. Prices in the catalog 
 
 ## Run
 
-Requires Docker Desktop. Copy `.env.example` to `.env` and set `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, and `ADMIN_SECRET`. Do not commit `.env`.
+Requires Docker. Copy `.env.example` to `.env` and set `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, and `ADMIN_SECRET`. Do not commit `.env`.
 
 ```powershell
 cd "C:\Users\azoal\OneDrive - Technion\Desktop\ai-business-assistant"
 docker compose up -d --build
 docker compose run --rm ingest
 ```
+
+Host ports bind to `127.0.0.1` only. Telegram polling does not need a public inbound port.
 
 Ingest converts each PDF with Docling, with table structure on and OCR off. HybridChunker then groups document items. A table line is split on `". "`. Text under 50 tokens stays whole. Longer text is split into paragraphs, then into sentences with spaCy `en_core_web_sm`. List items are kept and split as text so source URLs stay searchable. Each chunk stores the file, page, heading, and split method. After this change, run ingest again so Chroma is rebuilt.
 
@@ -110,7 +112,41 @@ If the API returns 404, 403, 500, 503, or another error, or if the API port cann
   api/           # Search, chat, and identify
   business-db/   # Catalog, ledger, and permissions
   ingest/        # PDF indexer
+  deploy/        # GCP VM install and start scripts
 ```
+
+## GCP
+
+The same Compose stack can run on one Compute Engine VM. Use a machine with at least 8 GB RAM and a 50 GB disk, for example `e2-standard-2` in `me-west1-a`. Stop the bot on the PC before starting it on the VM. One Telegram token cannot poll from two places.
+
+Create the VM from your PC, with your GCP project id:
+
+```powershell
+gcloud config set project YOUR_PROJECT_ID
+gcloud compute instances create pashosh-assistant --zone=me-west1-a --machine-type=e2-standard-2 --boot-disk-size=50GB --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud
+gcloud compute ssh pashosh-assistant --zone=me-west1-a
+```
+
+On the VM:
+
+```bash
+sudo bash deploy/install-docker.sh
+sudo usermod -aG docker "$USER"
+```
+
+Log out and SSH in again, then clone this repository, copy `.env` onto the VM, and start the stack:
+
+```bash
+git clone https://github.com/royazu/Pashosh_song.git
+cd Pashosh_song
+git checkout cursor/gcp-vm-deploy-1c38
+# copy .env into this folder. Do not commit it.
+bash deploy/start.sh
+curl http://127.0.0.1:8080/health
+curl http://127.0.0.1:8081/health
+```
+
+The VM keeps Postgres and Chroma on Docker volumes. After a reboot, Docker starts the long-running services again. Run ingest again only after the PDF or the splitter changes.
 
 ## Stop
 
