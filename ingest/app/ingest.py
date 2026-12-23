@@ -1,6 +1,6 @@
 """Index PDF files from DATA_DIR into Chroma.
 
-Text comes only from the PDF pages. Embeddings are Gemini `gemini-embedding-001`
+Text comes only from the PDF document items. Embeddings are Gemini `gemini-embedding-001`
 when GEMINI_API_KEY is set. Without that key the PDFs are still read and
 counted, and nothing is written to Chroma.
 """
@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-from app.pdf_docs import chunk_pages, list_pdfs, pages_from_pdf
+from app.pdf_docs import chunk_pdf, list_pdfs
 
 COLLECTION = "comms-docs"
 DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001"
@@ -94,7 +94,12 @@ def upsert(chunks: list[dict[str, str | int]], vectors: list[list[float]]) -> No
             ids=ids[start : start + step],
             documents=[str(chunk["text"]) for chunk in batch],
             metadatas=[
-                {"source": str(chunk["source"]), "page": int(chunk["page"])}
+                {
+                    "source": str(chunk["source"]),
+                    "page": int(chunk["page"]),
+                    "headings": str(chunk.get("headings") or ""),
+                    "split_method": str(chunk.get("split_method") or ""),
+                }
                 for chunk in batch
             ],
             embeddings=vectors[start : start + step],
@@ -105,8 +110,7 @@ def load_chunks(root: Path) -> tuple[list[Path], list[dict[str, str | int]]]:
     pdfs = list_pdfs(root)
     chunks: list[dict[str, str | int]] = []
     for pdf in pdfs:
-        pages = pages_from_pdf(pdf)
-        chunks.extend(chunk_pages(pdf.name, pages))
+        chunks.extend(chunk_pdf(pdf))
     return pdfs, chunks
 
 

@@ -18,7 +18,7 @@ Telegram user
             -> chroma, for PDF search
             -> business-db
                 -> postgres
-ingest reads data/*.pdf and writes chroma
+ingest reads data/*.pdf with Docling, splits tables and sentences, and writes chroma
 ```
 
 | Service | Role | Host port |
@@ -53,7 +53,7 @@ On-hand counts are a training ledger, not real inventory. Prices in the catalog 
 | `channel` | custom (`python:3.11-slim`) | Telegram polling. No LangChain. |
 | `api` | custom (`python:3.11-slim`) | FastAPI, Chroma client, and Gemini. |
 | `business-db` | custom (`python:3.11-slim`) | FastAPI, SQLAlchemy, and psycopg. |
-| `ingest` | custom (`python:3.11-slim`) | PDF reader, text splitter, and Gemini embeddings. |
+| `ingest` | custom (`python:3.11-slim`) | Docling PDF reader, table and sentence splitter, and Gemini embeddings. |
 | `postgres` | `postgres:16-alpine` | Compose volume `postgres-data`. |
 | `chroma` | `chromadb/chroma` | Compose volume `chroma-data`. |
 
@@ -66,6 +66,8 @@ cd "C:\Users\azoal\OneDrive - Technion\Desktop\ai-business-assistant"
 docker compose up -d --build
 docker compose run --rm ingest
 ```
+
+Ingest converts each PDF with Docling, with table structure on and OCR off. HybridChunker then groups document items. A table line is split on `". "`. Text under 50 tokens stays whole. Longer text is split into paragraphs, then into sentences with spaCy `en_core_web_sm`. List items are kept and split as text so source URLs stay searchable. Each chunk stores the file, page, heading, and split method. After this change, run ingest again so Chroma is rebuilt.
 
 If Docker says a port is already allocated, another program is using 5432, 8000, 8080, 8081, or 8082. Stop that program, or change the host port in `docker-compose.yml`, then start the stack again.
 
