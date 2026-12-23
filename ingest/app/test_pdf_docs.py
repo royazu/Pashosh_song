@@ -2,7 +2,7 @@ import os
 import unittest
 from pathlib import Path
 
-from app.ingest import embedding_model
+from app.ingest import embedding_model, is_rate_limit, retry_delay_seconds
 from app.pdf_docs import (
     KEEP_METHOD,
     TABLE_METHOD,
@@ -59,6 +59,11 @@ class PdfDocsTest(unittest.TestCase):
         blob = "\n".join(str(chunk["text"]) for chunk in chunks)
         self.assertIn("ELB-ELYNX-PNR1000", blob)
         self.assertIn("https://www.elbitsystems.com", blob)
+
+    def test_rate_limit_retry_delay_uses_the_api_hint(self) -> None:
+        error = Exception("429 RESOURCE_EXHAUSTED. Please retry in 8.116150486s.")
+        self.assertTrue(is_rate_limit(error))
+        self.assertAlmostEqual(retry_delay_seconds(error), 9.116150486)
 
     def test_retired_embedding_model_name_is_replaced(self) -> None:
         previous = os.environ.get("EMBEDDING_MODEL")
