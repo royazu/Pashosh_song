@@ -11,7 +11,14 @@ import json
 import os
 
 from app.chat import NOT_IN_CATALOG, ChatUnavailable, chat_model, passages_block
-from app.ledger import add_device, grant_add_devices, list_catalog, lookup_device, record_handover
+from app.ledger import (
+    add_device,
+    get_operator,
+    grant_add_devices,
+    list_catalog,
+    lookup_device,
+    record_handover,
+)
 from app.rag import search_pdfs
 
 AGENT_SYSTEM = """You are a training assistant for a public communications-equipment catalog.
@@ -36,12 +43,35 @@ Reply in the language of the user, Hebrew or English.
 You may use **double asterisks** for a short bold label. Do not use other Markdown."""
 
 
-def system_prompt(language: str | None) -> str:
+def caller_can_add_devices(actor_id: str | None, *, opener) -> bool | None:
+    if not actor_id:
+        return False
+    result = get_operator(actor_id, opener=opener)
+    if result.get("ok"):
+        return bool((result.get("body") or {}).get("can_add_devices"))
+    if result.get("status") == 404:
+        return False
+    return None
+
+
+def system_prompt(language: str | None, can_add_devices: bool | None = None) -> str:
+    prompt = AGENT_SYSTEM
     if language == "he":
-        return AGENT_SYSTEM + "\nThe user chose Hebrew. Reply in Hebrew."
-    if language == "en":
-        return AGENT_SYSTEM + "\nThe user chose English. Reply in English."
-    return AGENT_SYSTEM
+        prompt += "\nThe user chose Hebrew. Reply in Hebrew."
+    elif language == "en":
+        prompt += "\nThe user chose English. Reply in English."
+    if can_add_devices is True:
+        prompt += (
+            "\nThis Telegram user is identified and may add devices. "
+            "If they ask to add a device, collect any missing fields and then call add_device. "
+            "Do not say they lack permission."
+        )
+    elif can_add_devices is False:
+        prompt += (
+            "\nThis Telegram user may not add devices. "
+            "If they ask to add a device, tell them to send /identify admin and the admin secret."
+        )
+    return prompt
 
 
 def _whole_number(value: object) -> int:
@@ -393,8 +423,9 @@ def gemini_reply(
     key = os.environ.get("GEMINI_API_KEY")
     if not key and generate is None:
         raise ChatUnavailable("GEMINI_API_KEY is not set.")
+    can_add = caller_can_add_devices(actor_id, opener=opener)
     body = {
-        "systemInstruction": {"parts": [{"text": system_prompt(language)}]},
+        "systemInstruction": {"parts": [{"text": system_prompt(language, can_add)}]},
         "tools": [
             {
                 "functionDeclarations": [

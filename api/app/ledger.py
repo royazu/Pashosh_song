@@ -56,6 +56,11 @@ def list_catalog(form_factor: str | None = None, *, opener=urllib.request.urlope
     return request_json("GET", url, opener=opener)
 
 
+def get_operator(actor_id: str, *, opener=urllib.request.urlopen) -> dict:
+    url = f"{business_db_url()}/v1/operators/{quote(actor_id, safe='')}"
+    return request_json("GET", url, opener=opener)
+
+
 def identify_admin(actor_id: str, secret: str, *, opener=urllib.request.urlopen) -> dict:
     return request_json(
         "POST",

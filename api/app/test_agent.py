@@ -3,7 +3,14 @@ import json
 import unittest
 import urllib.error
 
-from app.agent import assistant_reply, dispatch, extend_with_tool_result, gemini_reply, run_agent
+from app.agent import (
+    assistant_reply,
+    dispatch,
+    extend_with_tool_result,
+    gemini_reply,
+    run_agent,
+    system_prompt,
+)
 from app.ledger import record_handover
 
 
@@ -22,6 +29,11 @@ class _Response:
 
 
 class AgentToolTest(unittest.TestCase):
+    def test_identified_admin_is_told_they_may_add_devices(self) -> None:
+        prompt = system_prompt("en", True)
+        self.assertIn("may add devices", prompt)
+        self.assertIn("Do not say they lack permission", prompt)
+
     def test_add_device_requires_an_identified_caller(self) -> None:
         state = {"citations": [], "actions": []}
         text = dispatch(
