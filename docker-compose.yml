@@ -8,7 +8,8 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U assistant -d furniture"]
       interval: 5s
@@ -20,7 +21,8 @@ services:
     volumes:
       - chroma-data:/chroma/chroma
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
 
   channel:
     build:
@@ -29,7 +31,8 @@ services:
       API_URL: http://api:8080
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
+    restart: unless-stopped
     depends_on:
       - api
     healthcheck:
@@ -41,7 +44,7 @@ services:
           "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')",
         ]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 5
 
   api:
@@ -55,12 +58,16 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-gemini-embedding-001}
       CHAT_MODEL: ${CHAT_MODEL:-gemini-3.5-flash-lite}
+      ADMIN_SECRET: ${ADMIN_SECRET:-}
       OLLAMA_HOST: http://ollama:11434
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
     depends_on:
-      - business-db
-      - chroma
+      business-db:
+        condition: service_healthy
+      chroma:
+        condition: service_started
     healthcheck:
       test:
         [
@@ -70,7 +77,7 @@ services:
           "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')",
         ]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 5
 
   business-db:
@@ -78,8 +85,12 @@ services:
       context: ./business-db
     environment:
       DATABASE_URL: postgresql+psycopg://assistant:assistant@postgres:5432/furniture
+      ADMIN_SECRET: ${ADMIN_SECRET:-}
+    volumes:
+      - ./business-db/app/devices.json:/app/app/devices.json
     ports:
-      - "8082:8080"
+      - "127.0.0.1:8082:8080"
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
@@ -114,7 +125,7 @@ services:
     image: ollama/ollama
     profiles: ["local-llm"]
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama-data:/root/.ollama
 

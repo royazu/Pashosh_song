@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import JSON
 
@@ -26,6 +26,17 @@ class Device(Base):
     idf_use: Mapped[str] = mapped_column(String(40))
     notes: Mapped[str] = mapped_column(Text)
     sources: Mapped[list] = mapped_column(JSON)
+    inventory_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Operator(Base):
+    """A Telegram user who may add catalog devices."""
+
+    __tablename__ = "operators"
+
+    actor_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    role: Mapped[str] = mapped_column(String(16))
+    can_add_devices: Mapped[bool] = mapped_column(default=False)
 
 
 class Movement(Base):

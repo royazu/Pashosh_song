@@ -39,12 +39,72 @@ def request_json(
         except json.JSONDecodeError:
             pass
         return {"ok": False, "status": exc.code, "detail": detail}
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return {"ok": False, "status": 503, "detail": "The training ledger port is not reachable."}
     return {"ok": True, "body": json.loads(raw) if raw else {}}
 
 
 def lookup_device(sku: str, *, opener=urllib.request.urlopen) -> dict:
     url = f"{business_db_url()}/v1/devices/{quote(sku, safe='')}"
     return request_json("GET", url, opener=opener)
+
+
+def list_catalog(form_factor: str | None = None, *, opener=urllib.request.urlopen) -> dict:
+    url = f"{business_db_url()}/v1/devices"
+    if form_factor:
+        url = f"{url}?form_factor={quote(form_factor, safe='')}"
+    return request_json("GET", url, opener=opener)
+
+
+def get_operator(actor_id: str, *, opener=urllib.request.urlopen) -> dict:
+    url = f"{business_db_url()}/v1/operators/{quote(actor_id, safe='')}"
+    return request_json("GET", url, opener=opener)
+
+
+def identify_admin(actor_id: str, secret: str, *, opener=urllib.request.urlopen) -> dict:
+    return request_json(
+        "POST",
+        f"{business_db_url()}/v1/operators/identify",
+        {"actor_id": actor_id, "secret": secret},
+        opener=opener,
+    )
+
+
+def grant_add_devices(actor_id: str, granted_by: str, *, opener=urllib.request.urlopen) -> dict:
+    return request_json(
+        "POST",
+        f"{business_db_url()}/v1/operators/grant",
+        {"actor_id": actor_id, "granted_by": granted_by},
+        opener=opener,
+    )
+
+
+def add_device(fields: dict, *, opener=urllib.request.urlopen) -> dict:
+    return request_json("POST", f"{business_db_url()}/v1/devices", fields, opener=opener)
+
+
+def delete_device(sku: str, actor_id: str, *, opener=urllib.request.urlopen) -> dict:
+    return request_json(
+        "POST",
+        f"{business_db_url()}/v1/devices/delete",
+        {"sku": sku, "actor_id": actor_id},
+        opener=opener,
+    )
+
+
+def set_inventory(
+    sku: str,
+    actor_id: str,
+    inventory_count: int,
+    *,
+    opener=urllib.request.urlopen,
+) -> dict:
+    return request_json(
+        "POST",
+        f"{business_db_url()}/v1/devices/{quote(sku, safe='')}/inventory",
+        {"actor_id": actor_id, "inventory_count": inventory_count},
+        opener=opener,
+    )
 
 
 def record_handover(

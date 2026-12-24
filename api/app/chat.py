@@ -36,7 +36,9 @@ def passages_block(question: str, hits: list[dict]) -> str:
     blocks = []
     for hit in hits:
         blocks.append(
-            f"Source: {hit.get('source', '')} page {hit.get('page', '')}\n{hit.get('text', '')}"
+            f"Source: {hit.get('source', '')} page {hit.get('page', '')}"
+            + (f" heading {hit.get('headings')}" if hit.get("headings") else "")
+            + f"\n{hit.get('text', '')}"
         )
     joined = "\n\n".join(blocks)
     return f"Question:\n{question}\n\nPassages:\n{joined}"

@@ -61,6 +61,7 @@ def search_pdfs(query: str, *, k: int = 4) -> dict:
                 "text": text,
                 "source": meta.get("source", ""),
                 "page": meta.get("page", 0),
+                "headings": meta.get("headings", ""),
             }
         )
     if not hits:
