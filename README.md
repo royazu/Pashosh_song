@@ -4,9 +4,6 @@ Training assistant for a public communications-equipment catalog. Telegram is th
 
 Chat model: `gemini-3.5-flash-lite`. Embedding model: `gemini-embedding-001`.
 
-Local folder:
-
-`C:\Users\azoal\OneDrive - Technion\Desktop\ai-business-assistant`
 
 ## Architecture
 
