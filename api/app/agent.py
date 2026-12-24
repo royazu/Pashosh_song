@@ -1,8 +1,8 @@
 """Tool-calling assistant for the catalog and the training ledger.
 
 The model chooses list_catalog, search_catalog, lookup_device, record_handover,
-add_device, or grant_add_devices.
-Ledger counts are training figures, not real inventory.
+add_device, delete_device, set_inventory, or grant_add_devices.
+Ledger counts are training figures. Catalog inventory counts are stored per device.
 """
 
 from __future__ import annotations
@@ -13,29 +13,35 @@ import os
 from app.chat import NOT_IN_CATALOG, ChatUnavailable, chat_model, passages_block
 from app.ledger import (
     add_device,
+    delete_device,
     get_operator,
     grant_add_devices,
     list_catalog,
     lookup_device,
     record_handover,
+    set_inventory,
 )
 from app.rag import search_pdfs
 
 AGENT_SYSTEM = """You are a training assistant for a public communications-equipment catalog.
 You decide which tool to call.
 Use list_catalog when the user asks which devices are in the catalog, or asks for a list by form factor.
+Each catalog item has an inventory_count. Include that count when you list or describe catalog items.
 Use search_catalog for what a device is, its published band, role, or notes.
-Use lookup_device for the training on-hand count of one SKU such as ELB-ELYNX-PNR1000.
+Use lookup_device for one SKU such as ELB-ELYNX-PNR1000. It returns the catalog inventory count and the training on-hand count.
 If the user names a device but not its SKU, search_catalog first and read the SKU from the passage.
 Use add_device only when the identified user asks to add a new catalog device. The caller identity is already known. Do not ask the user to prove they are admin.
 A new device needs sku, name, manufacturer, family, form_factor, band, role, idf_use, sources, and notes.
 idf_use is vendor_marketed, reported, or confirmed_press. sources is one or more public URLs.
+inventory_count is optional when adding a device. If the user does not give a count, use 0. Do not invent a count.
 If the user wants to add a device and any of those fields is missing, ask for the missing fields. Do not invent them, and do not call add_device until every field is present.
 When add_device reports missing fields, ask the user for those fields.
+Use delete_device only when the identified user asks to remove a catalog device. If the SKU is missing, ask for it. Do not delete a device unless the user asked to delete it.
+Use set_inventory only when the identified user asks to set the inventory count of a catalog SKU. If the SKU or the count is missing, ask for it. Do not invent a count.
 Use grant_add_devices only when an admin asks to let another Telegram user id add devices.
 Use record_handover only when the user asks to receive or issue a device.
 direction is received or issued. person is the name they gave, or "training desk" if they gave none.
-On-hand counts are a training ledger, not real inventory. Prices in the catalog are not real.
+Training on-hand counts come from receipts and issues. Catalog inventory_count is the stored count for that item. Prices in the catalog are not real.
 Never invent a band, price, quantity, or procedure.
 If a search or lookup says a fact is missing, say it is not in the public catalog.
 When you use a search passage, cite the file and page.
@@ -64,12 +70,15 @@ def system_prompt(language: str | None, can_add_devices: bool | None = None) -> 
         prompt += (
             "\nThis Telegram user is identified and may add devices. "
             "If they ask to add a device, collect any missing fields and then call add_device. "
+            "If they ask to delete a device, call delete_device. "
+            "If they ask to set an inventory count, call set_inventory. "
             "Do not say they lack permission."
         )
     elif can_add_devices is False:
         prompt += (
-            "\nThis Telegram user may not add devices. "
-            "If they ask to add a device, tell them to send /identify admin and the admin secret."
+            "\nThis Telegram user may not add, delete, or change catalog inventory. "
+            "If they ask to add or delete a device, or to set an inventory count, "
+            "tell them to send /identify admin and the admin secret."
         )
     return prompt
 
@@ -80,6 +89,15 @@ def _whole_number(value: object) -> int:
     number = int(value)
     if number < 1:
         raise ValueError("quantity must be at least 1.")
+    return number
+
+
+def _inventory_count(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError("inventory_count must be a whole number.")
+    number = int(value)
+    if number < 0:
+        raise ValueError("inventory_count must be zero or more.")
     return number
 
 
@@ -119,7 +137,8 @@ def perform_list(form_factor: str, *, opener, state: dict) -> str:
     for device in devices:
         lines.append(
             f"{device.get('sku')} | {device.get('name')} | "
-            f"{device.get('form_factor')} | band: {device.get('band')}"
+            f"{device.get('form_factor')} | band: {device.get('band')} | "
+            f"inventory: {device.get('inventory_count', 0)}"
         )
     header = f"{len(lines)} catalog devices"
     if wanted:
@@ -135,7 +154,8 @@ def perform_lookup(sku: str, *, opener, state: dict) -> str:
     body = result["body"]
     return (
         f"{body['sku']} {body['name']}. Published band: {body['band']}. "
-        f"Training on hand: {body['on_hand']}. This count is not real inventory."
+        f"Inventory count: {body.get('inventory_count', 0)}. "
+        f"Training on hand: {body['on_hand']}."
     )
 
 
@@ -234,15 +254,82 @@ def perform_add(args: dict, *, actor_id: str | None, opener, state: dict) -> str
         "idf_use": str(args.get("idf_use") or "").strip(),
         "notes": str(args.get("notes") or "").strip(),
         "sources": _sources(args.get("sources")),
+        "inventory_count": 0,
     }
+    if args.get("inventory_count") not in (None, ""):
+        try:
+            fields["inventory_count"] = _inventory_count(args.get("inventory_count"))
+        except ValueError as exc:
+            state["actions"].append({"tool": "add_device", "sku": sku, "ok": False})
+            return str(exc)
     result = add_device(fields, opener=opener)
     state["actions"].append({"tool": "add_device", "sku": sku, "ok": bool(result.get("ok"))})
     if not result.get("ok"):
         return f"Device was not added: {result.get('detail')}"
     body = result["body"]
     return (
-        f"Added {body['sku']} {body['name']} to the inventory JSON list. "
+        f"Added {body['sku']} {body['name']} to the inventory JSON list "
+        f"with inventory count {body.get('inventory_count', 0)}. "
         "PDF search still reads the indexed manual, so this new device is in the JSON catalog, not in the PDF."
+    )
+
+
+def perform_delete(sku: str, *, actor_id: str | None, opener, state: dict) -> str:
+    sku = sku.strip()
+    if not actor_id:
+        state["actions"].append({"tool": "delete_device", "sku": sku, "ok": False})
+        return "Identify first. Send /identify admin and the admin secret."
+    if not sku:
+        state["actions"].append({"tool": "delete_device", "sku": sku, "ok": False})
+        return "The device was not deleted. Ask the user for the SKU. Do not invent it."
+    result = delete_device(sku, actor_id, opener=opener)
+    state["actions"].append(
+        {"tool": "delete_device", "sku": sku, "ok": bool(result.get("ok"))}
+    )
+    if not result.get("ok"):
+        return f"Device was not deleted: {result.get('detail')}"
+    body = result["body"]
+    return (
+        f"Deleted {body['sku']} {body['name']} from the catalog JSON list and the ledger."
+    )
+
+
+def perform_set_inventory(
+    sku: str,
+    inventory_count: object,
+    *,
+    actor_id: str | None,
+    opener,
+    state: dict,
+) -> str:
+    sku = sku.strip()
+    if not actor_id:
+        state["actions"].append({"tool": "set_inventory", "sku": sku, "ok": False})
+        return "Identify first. Send /identify admin and the admin secret."
+    if not sku:
+        state["actions"].append({"tool": "set_inventory", "sku": sku, "ok": False})
+        return "The inventory count was not set. Ask the user for the SKU. Do not invent it."
+    if inventory_count in (None, ""):
+        state["actions"].append({"tool": "set_inventory", "sku": sku, "ok": False})
+        return (
+            "The inventory count was not set. Ask the user for the inventory count. "
+            "Do not invent it."
+        )
+    try:
+        count = _inventory_count(inventory_count)
+    except ValueError as exc:
+        state["actions"].append({"tool": "set_inventory", "sku": sku, "ok": False})
+        return str(exc)
+    result = set_inventory(sku, actor_id, count, opener=opener)
+    action = {"tool": "set_inventory", "sku": sku, "ok": bool(result.get("ok"))}
+    if result.get("ok"):
+        action["inventory_count"] = result["body"].get("inventory_count")
+    state["actions"].append(action)
+    if not result.get("ok"):
+        return f"Inventory count was not set: {result.get('detail')}"
+    body = result["body"]
+    return (
+        f"Set inventory count of {body['sku']} {body['name']} to {body['inventory_count']}."
     )
 
 
@@ -278,6 +365,21 @@ def dispatch(
         return perform_lookup(str(args.get("sku") or ""), opener=opener, state=state)
     if name == "add_device":
         return perform_add(args, actor_id=actor_id, opener=opener, state=state)
+    if name == "delete_device":
+        return perform_delete(
+            str(args.get("sku") or ""),
+            actor_id=actor_id,
+            opener=opener,
+            state=state,
+        )
+    if name == "set_inventory":
+        return perform_set_inventory(
+            str(args.get("sku") or ""),
+            args.get("inventory_count"),
+            actor_id=actor_id,
+            opener=opener,
+            state=state,
+        )
     if name == "grant_add_devices":
         return perform_grant(
             str(args.get("actor_id") or ""),
@@ -448,6 +550,7 @@ def gemini_reply(
                                     "type": "array",
                                     "items": {"type": "string"},
                                 },
+                                "inventory_count": {"type": "integer"},
                             },
                             "required": [
                                 "sku",
@@ -464,6 +567,27 @@ def gemini_reply(
                         },
                     },
                     {
+                        "name": "delete_device",
+                        "description": "Delete one catalog device by SKU from the inventory JSON list and the ledger. Call only when the identified user asks to delete a device and the SKU is known.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {"sku": {"type": "string"}},
+                            "required": ["sku"],
+                        },
+                    },
+                    {
+                        "name": "set_inventory",
+                        "description": "Set the catalog inventory count for one SKU. Call only when the identified user asks to set that count and both the SKU and the count are known.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "sku": {"type": "string"},
+                                "inventory_count": {"type": "integer"},
+                            },
+                            "required": ["sku", "inventory_count"],
+                        },
+                    },
+                    {
                         "name": "grant_add_devices",
                         "description": "Let one Telegram user id add devices. Call only when an admin asks to grant that permission.",
                         "parameters": {
@@ -474,7 +598,7 @@ def gemini_reply(
                     },
                     {
                         "name": "list_catalog",
-                        "description": "List catalog devices. Optional form_factor filters the list, for example handheld, manpack, or vehicular.",
+                        "description": "List catalog devices with each item's inventory count. Optional form_factor filters the list, for example handheld, manpack, or vehicular.",
                         "parameters": {
                             "type": "object",
                             "properties": {"form_factor": {"type": "string"}},
@@ -491,7 +615,7 @@ def gemini_reply(
                     },
                     {
                         "name": "lookup_device",
-                        "description": "Read the training on-hand count for one catalog SKU. The count is not real inventory.",
+                        "description": "Read one catalog SKU, including its inventory count and training on-hand count.",
                         "parameters": {
                             "type": "object",
                             "properties": {"sku": {"type": "string"}},

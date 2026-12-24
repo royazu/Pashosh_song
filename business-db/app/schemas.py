@@ -33,6 +33,17 @@ class DeviceIn(BaseModel):
     idf_use: str = Field(min_length=1, max_length=40)
     notes: str = Field(min_length=1)
     sources: list[str] = Field(min_length=1)
+    inventory_count: int = Field(default=0, ge=0, le=1_000_000)
+
+
+class DeviceDeleteIn(BaseModel):
+    actor_id: str = Field(min_length=1, max_length=64)
+    sku: str = Field(min_length=1, max_length=64)
+
+
+class InventoryIn(BaseModel):
+    actor_id: str = Field(min_length=1, max_length=64)
+    inventory_count: int = Field(ge=0, le=1_000_000)
 
 
 class DeviceOut(BaseModel):
@@ -46,6 +57,7 @@ class DeviceOut(BaseModel):
     idf_use: str
     notes: str
     sources: list[str]
+    inventory_count: int
     on_hand: int
 
 

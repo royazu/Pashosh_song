@@ -101,7 +101,74 @@ class AgentToolTest(unittest.TestCase):
         self.assertEqual(captured["body"]["sku"], "TRAIN-RADIO-1")
         self.assertEqual(captured["body"]["sources"], ["https://example.com/radio"])
         self.assertIn("inventory JSON list", text)
+        self.assertEqual(captured["body"]["inventory_count"], 0)
         self.assertTrue(state["actions"][0]["ok"])
+
+    def test_delete_device_requires_an_identified_caller(self) -> None:
+        state = {"citations": [], "actions": []}
+        text = dispatch(
+            "delete_device",
+            {"sku": "TRAIN-RADIO-1"},
+            k=4,
+            search=lambda *args, **kwargs: {},
+            opener=None,
+            state=state,
+        )
+        self.assertIn("Identify first", text)
+        self.assertFalse(state["actions"][0]["ok"])
+
+    def test_delete_device_posts_the_sku(self) -> None:
+        captured = {}
+
+        def opener(request, timeout=10):
+            captured["url"] = request.full_url
+            captured["body"] = json.loads(request.data.decode())
+            return _Response({"sku": "TRAIN-RADIO-1", "name": "Training radio"})
+
+        state = {"citations": [], "actions": []}
+        text = dispatch(
+            "delete_device",
+            {"sku": "TRAIN-RADIO-1"},
+            k=4,
+            search=lambda *args, **kwargs: {},
+            opener=opener,
+            state=state,
+            actor_id="44",
+        )
+        self.assertIn("/v1/devices/delete", captured["url"])
+        self.assertEqual(captured["body"]["sku"], "TRAIN-RADIO-1")
+        self.assertEqual(captured["body"]["actor_id"], "44")
+        self.assertIn("Deleted TRAIN-RADIO-1", text)
+        self.assertTrue(state["actions"][0]["ok"])
+
+    def test_set_inventory_posts_the_count(self) -> None:
+        captured = {}
+
+        def opener(request, timeout=10):
+            captured["url"] = request.full_url
+            captured["body"] = json.loads(request.data.decode())
+            return _Response(
+                {
+                    "sku": "ELB-ELYNX-PNR1000",
+                    "name": "E-LynX PNR-1000",
+                    "inventory_count": 6,
+                }
+            )
+
+        state = {"citations": [], "actions": []}
+        text = dispatch(
+            "set_inventory",
+            {"sku": "ELB-ELYNX-PNR1000", "inventory_count": 6},
+            k=4,
+            search=lambda *args, **kwargs: {},
+            opener=opener,
+            state=state,
+            actor_id="44",
+        )
+        self.assertIn("/v1/devices/ELB-ELYNX-PNR1000/inventory", captured["url"])
+        self.assertEqual(captured["body"]["inventory_count"], 6)
+        self.assertIn("inventory count of ELB-ELYNX-PNR1000", text)
+        self.assertEqual(state["actions"][0]["inventory_count"], 6)
 
     def test_list_catalog_returns_sku_name_and_band(self) -> None:
         def opener(request, timeout=10):
@@ -114,6 +181,7 @@ class AgentToolTest(unittest.TestCase):
                         "name": "E-LynX PNR-1000",
                         "form_factor": "handheld",
                         "band": "UHF 225–512 MHz",
+                        "inventory_count": 4,
                     }
                 ]
             )
@@ -129,6 +197,7 @@ class AgentToolTest(unittest.TestCase):
         )
         self.assertIn("ELB-ELYNX-PNR1000", text)
         self.assertIn("UHF 225–512 MHz", text)
+        self.assertIn("inventory: 4", text)
         self.assertEqual(state["actions"][0]["tool"], "list_catalog")
         self.assertEqual(state["actions"][0]["count"], 1)
 
@@ -142,6 +211,7 @@ class AgentToolTest(unittest.TestCase):
                     "sku": "ELB-ELYNX-PNR1000",
                     "name": "E-LynX PNR-1000",
                     "band": "UHF 225–512 MHz",
+                    "inventory_count": 4,
                     "on_hand": 1,
                 }
             )
@@ -163,6 +233,7 @@ class AgentToolTest(unittest.TestCase):
 
         result = assistant_reply("How many are on hand?", step=step, opener=opener)
         self.assertEqual(result["answer"], "Training on hand is 1.")
+        self.assertIn("Inventory count: 4", seen[1][-1]["content"])
         self.assertIn("Training on hand: 1", seen[1][-1]["content"])
         self.assertTrue(result["answerable"])
         self.assertEqual(result["actions"][0]["tool"], "lookup_device")
@@ -257,6 +328,7 @@ class AgentToolTest(unittest.TestCase):
                     "sku": "ELB-ELYNX-PNR1000",
                     "name": "E-LynX PNR-1000",
                     "band": "UHF 225–512 MHz",
+                    "inventory_count": 4,
                     "on_hand": 1,
                 }
             )

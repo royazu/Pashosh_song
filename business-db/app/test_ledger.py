@@ -7,7 +7,16 @@ from pathlib import Path
 
 from sqlalchemy.orm import sessionmaker
 
-from app.database import add_device, grant_add_devices, identify_admin, init_db, on_hand, record_movement
+from app.database import (
+    add_device,
+    delete_device,
+    grant_add_devices,
+    identify_admin,
+    init_db,
+    on_hand,
+    record_movement,
+    set_inventory,
+)
 from app.models import Device
 
 CATALOG = Path(__file__).with_name("devices.json")
@@ -37,6 +46,7 @@ class LedgerTest(unittest.TestCase):
         radio = self.db.get(Device, "ELB-ELYNX-PNR1000")
         self.assertIsNotNone(radio)
         self.assertEqual(radio.band, "UHF 225–512 MHz")
+        self.assertEqual(radio.inventory_count, 0)
         self.assertEqual(on_hand(self.db, radio.sku), 0)
 
     def test_receive_then_issue_updates_the_training_count(self) -> None:
@@ -83,6 +93,7 @@ class LedgerTest(unittest.TestCase):
             "idf_use": "reported",
             "notes": "Training record only.",
             "sources": ["https://example.com/radio"],
+            "inventory_count": 3,
         }
 
     def test_only_an_identified_admin_or_granted_user_can_add_a_device(self) -> None:
@@ -105,8 +116,10 @@ class LedgerTest(unittest.TestCase):
             fields=self._device_fields("TRAIN-RADIO-1", "Training radio"),
         )
         self.assertEqual(device.band, "VHF")
+        self.assertEqual(device.inventory_count, 3)
         catalog = json.loads(Path(self.catalog.name).read_text(encoding="utf-8"))
         self.assertEqual(catalog[-1]["sku"], "TRAIN-RADIO-1")
+        self.assertEqual(catalog[-1]["inventory_count"], 3)
         grant_add_devices(self.db, actor_id="55", granted_by="44")
         added = add_device(
             self.db,
@@ -116,6 +129,28 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(added.sku, "TRAIN-RADIO-2")
         with self.assertRaises(PermissionError):
             grant_add_devices(self.db, actor_id="66", granted_by="55")
+
+    def test_admin_can_set_inventory_and_delete_a_device(self) -> None:
+        identify_admin(self.db, "44")
+        add_device(
+            self.db,
+            actor_id="44",
+            fields=self._device_fields("TRAIN-RADIO-1", "Training radio"),
+        )
+        updated = set_inventory(
+            self.db, actor_id="44", sku="TRAIN-RADIO-1", inventory_count=7
+        )
+        self.assertEqual(updated.inventory_count, 7)
+        catalog = json.loads(Path(self.catalog.name).read_text(encoding="utf-8"))
+        stored = next(item for item in catalog if item["sku"] == "TRAIN-RADIO-1")
+        self.assertEqual(stored["inventory_count"], 7)
+        with self.assertRaises(PermissionError):
+            delete_device(self.db, actor_id="99", sku="TRAIN-RADIO-1")
+        removed = delete_device(self.db, actor_id="44", sku="TRAIN-RADIO-1")
+        self.assertEqual(removed["sku"], "TRAIN-RADIO-1")
+        self.assertIsNone(self.db.get(Device, "TRAIN-RADIO-1"))
+        catalog = json.loads(Path(self.catalog.name).read_text(encoding="utf-8"))
+        self.assertFalse(any(item["sku"] == "TRAIN-RADIO-1" for item in catalog))
 
     def test_unknown_sku_is_rejected(self) -> None:
         with self.assertRaises(LookupError):

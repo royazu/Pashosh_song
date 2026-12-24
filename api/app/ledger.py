@@ -83,6 +83,30 @@ def add_device(fields: dict, *, opener=urllib.request.urlopen) -> dict:
     return request_json("POST", f"{business_db_url()}/v1/devices", fields, opener=opener)
 
 
+def delete_device(sku: str, actor_id: str, *, opener=urllib.request.urlopen) -> dict:
+    return request_json(
+        "POST",
+        f"{business_db_url()}/v1/devices/delete",
+        {"sku": sku, "actor_id": actor_id},
+        opener=opener,
+    )
+
+
+def set_inventory(
+    sku: str,
+    actor_id: str,
+    inventory_count: int,
+    *,
+    opener=urllib.request.urlopen,
+) -> dict:
+    return request_json(
+        "POST",
+        f"{business_db_url()}/v1/devices/{quote(sku, safe='')}/inventory",
+        {"actor_id": actor_id, "inventory_count": inventory_count},
+        opener=opener,
+    )
+
+
 def record_handover(
     sku: str,
     direction: str,

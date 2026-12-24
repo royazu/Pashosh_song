@@ -37,14 +37,16 @@ Internal addresses: `channel` calls `http://api:8080`. `api` calls `http://chrom
 
 | Tool | What it does |
 | --- | --- |
-| `list_catalog` | Lists catalog devices, optionally by form factor |
+| `list_catalog` | Lists catalog devices and each item's inventory count, optionally by form factor |
 | `search_catalog` | Searches the indexed PDF |
-| `lookup_device` | Reads one SKU and its training on-hand count |
+| `lookup_device` | Reads one SKU, its inventory count, and its training on-hand count |
 | `record_handover` | Records a training receipt or issue |
 | `add_device` | Adds a device to `devices.json` after every catalog field is known |
+| `delete_device` | Removes a catalog device from `devices.json` and Postgres |
+| `set_inventory` | Sets the stored inventory count for one catalog SKU |
 | `grant_add_devices` | Lets an admin grant another Telegram user permission to add devices |
 
-On-hand counts are a training ledger, not real inventory. Prices in the catalog are not real. A device added through the bot is appended to `business-db/app/devices.json` and loaded into Postgres. PDF search still reads only the indexed manual.
+Each catalog item has an `inventory_count` in `business-db/app/devices.json`. Training on-hand counts still come from receipts and issues. Prices in the catalog are not real. A device added through the bot is appended to `devices.json` and loaded into Postgres. A deleted device is removed from both. PDF search still reads only the indexed manual.
 
 ## Images
 
@@ -97,7 +99,7 @@ Telegram commands:
 - `/whoami` shows the Telegram user id.
 - `/identify admin` followed by `ADMIN_SECRET` marks that user as admin. The secret is not sent to Gemini.
 
-After identify, an admin can ask the bot to add a device or to grant another Telegram user id permission to add devices. If any catalog field is missing, the bot asks for it and keeps the conversation until the device can be written. A complete device needs sku, name, manufacturer, family, form_factor, band, role, idf_use (`vendor_marketed`, `reported`, or `confirmed_press`), sources, and notes.
+After identify, an admin can ask the bot to add a device, delete a device, set an inventory count, or grant another Telegram user id permission to add devices. If any catalog field is missing, the bot asks for it and keeps the conversation until the device can be written. A complete device needs sku, name, manufacturer, family, form_factor, band, role, idf_use (`vendor_marketed`, `reported`, or `confirmed_press`), sources, and notes. `inventory_count` is optional when adding a device and defaults to 0.
 
 If the API returns 404, 403, 500, 503, or another error, or if the API port cannot be reached, the Telegram bot replies with a short error instead of staying silent.
 

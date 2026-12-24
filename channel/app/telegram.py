@@ -25,13 +25,15 @@ READY = {
     "en": (
         "Training catalog is ready. Ask about a device, list the catalog, "
         "or say that you received or issued one. "
-        "On-hand counts are a training ledger, not real inventory. "
+        "Each catalog item has an inventory count. "
+        "On-hand counts are a training ledger. "
         "Send /start to change language."
     ),
     "he": (
         "קטלוג האימון מוכן. אפשר לשאול על מכשיר, לבקש את רשימת הקטלוג, "
         "או לכתוב שקיבלתם או הנפקתם מכשיר. "
-        "כמויות המלאי הן יומן אימון, לא מלאי אמיתי. "
+        "לכל פריט בקטלוג יש כמות מלאי. "
+        "כמויות המלאי ביומן הן יומן אימון. "
         "שלחו /start כדי להחליף שפה."
     ),
 }
@@ -40,8 +42,8 @@ NO_ANSWER = {
     "he": "העוזר לא ענה.",
 }
 IDENTIFIED = {
-    "en": "You are identified as admin. You can add a device, or grant another Telegram user id permission to add devices.",
-    "he": "זוהית כמנהל. אפשר להוסיף מכשיר, או לתת למזהה טלגרם אחר הרשאה להוסיף מכשירים.",
+    "en": "You are identified as admin. You can add a device, delete a device, set an inventory count, or grant another Telegram user id permission to add devices.",
+    "he": "זוהית כמנהל. אפשר להוסיף מכשיר, למחוק מכשיר, לקבוע כמות מלאי, או לתת למזהה טלגרם אחר הרשאה להוסיף מכשירים.",
 }
 IDENTIFY_FAILED = {
     "en": "Admin identification failed.",

@@ -7,9 +7,28 @@ from sqlalchemy.orm import sessionmaker
 
 import os
 
-from app.database import add_device, grant_add_devices, identify_admin, init_db, on_hand, record_movement
-from app.models import Device, Movement
-from app.schemas import DeviceIn, DeviceOut, GrantIn, IdentifyIn, MovementIn, MovementOut, OperatorOut
+from app.database import (
+    add_device,
+    delete_device,
+    grant_add_devices,
+    identify_admin,
+    init_db,
+    on_hand,
+    record_movement,
+    set_inventory,
+)
+from app.models import Device, Movement, Operator
+from app.schemas import (
+    DeviceDeleteIn,
+    DeviceIn,
+    DeviceOut,
+    GrantIn,
+    IdentifyIn,
+    InventoryIn,
+    MovementIn,
+    MovementOut,
+    OperatorOut,
+)
 
 SessionLocal: sessionmaker | None = None
 
@@ -48,6 +67,7 @@ def device_out(db, device: Device) -> DeviceOut:
         idf_use=device.idf_use,
         notes=device.notes,
         sources=list(device.sources or []),
+        inventory_count=int(device.inventory_count or 0),
         on_hand=on_hand(db, device.sku),
     )
 
@@ -131,6 +151,41 @@ def create_device(body: DeviceIn) -> DeviceOut:
         detail = str(exc)
         status = 409 if "already exists" in detail else 400
         raise HTTPException(status_code=status, detail=detail) from exc
+    finally:
+        db.close()
+
+
+@app.post("/v1/devices/delete")
+def remove_device(body: DeviceDeleteIn) -> dict[str, str]:
+    db = session()
+    try:
+        removed = delete_device(db, actor_id=body.actor_id, sku=body.sku)
+        return removed
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except LookupError:
+        raise HTTPException(status_code=404, detail=f"No catalog device {body.sku}.")
+    finally:
+        db.close()
+
+
+@app.post("/v1/devices/{sku}/inventory", response_model=DeviceOut)
+def update_inventory(sku: str, body: InventoryIn) -> DeviceOut:
+    db = session()
+    try:
+        device = set_inventory(
+            db,
+            actor_id=body.actor_id,
+            sku=sku,
+            inventory_count=body.inventory_count,
+        )
+        return device_out(db, device)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except LookupError:
+        raise HTTPException(status_code=404, detail=f"No catalog device {sku}.")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     finally:
         db.close()
 

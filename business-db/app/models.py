@@ -26,6 +26,7 @@ class Device(Base):
     idf_use: Mapped[str] = mapped_column(String(40))
     notes: Mapped[str] = mapped_column(Text)
     sources: Mapped[list] = mapped_column(JSON)
+    inventory_count: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Operator(Base):
